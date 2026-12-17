@@ -66,6 +66,13 @@ def fixture(root):
     img.filepath_raw = str(root / "front.png")
     img.file_format = "PNG"
     img.save()
+    hits = bpy.data.images.new("Bake hits", width=8, height=4, alpha=False, is_data=True)
+    pixels = np.ones((4, 8, 4), dtype=np.float32)
+    pixels[0, 2, :3] = 0
+    hits.pixels.foreach_set(pixels.ravel())
+    hits.filepath_raw = str(root / "hits.png")
+    hits.file_format = "PNG"
+    hits.save()
     bpy.ops.wm.save_as_mainfile(filepath=str(root / "input.blend"))
 
 
@@ -96,7 +103,8 @@ def inspect_stage(root):
 
 def check_uv(script_dir):
     sys.path.insert(0, str(script_dir))
-    from uv_overlap import intersections
+    from low_poly import islands
+    from uv_overlap import bake_coverage, intersections
 
     a = [[0, 0], [1, 0], [1, 1]]
     b = [[0, 0], [1, 1], [0, 1]]
@@ -112,6 +120,56 @@ def check_uv(script_dir):
     big = [[-10, -10], [60, -10], [-10, 60]]
     assert intersections([*grid, big])["positive_area_pairs"] == len(grid)
     assert intersections([a] * 140)["positive_area_pairs"] == 140 * 139 // 2
+    # Cover reversed winding, shared edges, a partial row block and an empty bake.
+    grid = np.array([a, b[::-1]], dtype=float)
+    empty = np.zeros((130, 75), dtype=bool)
+    result = bake_coverage([grid], ["Panel"], empty)
+    assert result["missed_texels"] == result["expected_texels"] == 130 * 75
+    assert result["hit_texels"] == 0
+    try:
+        bake_coverage([grid + 1], ["UDIM"], empty)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Out-of-tile masks must not silently wrap")
+
+    # A stacked duplicate with distinct vertex IDs remains a separate island.
+    plane = bpy.data.meshes.new("Seams")
+    coords = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    plane.from_pydata([(x, y, z) for z in (0, 1) for x, y in coords], [],
+                      [(0, 1, 2), (0, 2, 3), (4, 5, 6, 7)])
+    layer = plane.uv_layers.new()
+    for loop in plane.loops:
+        layer.uv[loop.index].vector = coords[loop.vertex_index % 4]
+    assert islands(plane) == 2
+    layer.uv[3].vector = (0, 0.25)
+    assert islands(plane) == 3
+
+
+def check_fixed_caps(script_dir):
+    sys.path.insert(0, str(script_dir))
+    import bmesh
+    from quad_loops import orb
+
+    verts, faces = orb()
+    mesh = bpy.data.meshes.new("Orb")
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("Orb", mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    mod = obj.modifiers.new("Fixed", "TRIANGULATE")
+    mod.quad_method = "FIXED"
+    mod.ngon_method = "BEAUTY"
+    dg = bpy.context.evaluated_depsgraph_get()
+    result = obj.evaluated_get(dg).data
+    expected = {frozenset(t) for a, b, c, d in faces for t in ((a, b, c), (a, c, d))}
+    assert len(mesh.polygons) == 60 and len(result.polygons) == 120
+    assert {frozenset(p.vertices) for p in result.polygons} == expected
+    bm = bmesh.new()
+    bm.from_mesh(result)
+    assert bm.calc_volume(signed=True) > 0 and all(e.is_contiguous for e in bm.edges)
+    assert all(f.calc_area() > 0 for f in bm.faces)
+    bm.free()
 
 
 if __name__ == "__main__":
@@ -121,5 +179,6 @@ if __name__ == "__main__":
     elif action == "verify":
         inspect_stage(Path(work))
         check_uv(Path(scripts))
+        check_fixed_caps(Path(scripts))
     else:
         raise ValueError(action)

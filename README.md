@@ -1,10 +1,18 @@
 # Blender Character Modeling
 
-A Codex skill for building and revising editable 3D characters in Blender. It covers single-image blockouts, turnaround matching, turntable analysis, sculpting, retopology, UV repair, stylized shading and deformation checks.
+A Codex skill for building, optimizing and revising editable 3D characters in Blender. It covers single-image blockouts, turnaround matching, turntable analysis, sculpting, quad retopology, UV repair, high-to-low baking, stylized shading and deformation checks.
 
 The workflow separates camera and pose errors from anatomy, hair volume, clothing thickness and shading. It records which features are visible, which come from a reference mesh and which require a design decision. A single image leaves hidden surfaces uncertain.
 
 [Read the skill](skills/blender-character-modeling/SKILL.md) · [Use the Blender and Python tools](skills/blender-character-modeling/references/tools.md)
+
+## Low-poly example · Mèo múa lân
+
+| Detailed source | Editable cage | Delivery wireframe | Textured LOW |
+| --- | --- | --- | --- |
+| ![High-poly cat](skills/blender-character-modeling/references/jade-guardian/high-front.jpg) | ![2,750 quads](skills/blender-character-modeling/references/jade-guardian/quads-front.jpg) | ![5,500 triangles](skills/blender-character-modeling/references/jade-guardian/tris-front.jpg) | ![Cat with baked color and normals](skills/blender-character-modeling/references/jade-guardian/low-front.jpg) |
+
+The [optimization guide](skills/blender-character-modeling/references/low-poly-optimization.md) explains how to preserve the source, budget and fit separate parts, keep editable loops and check a bake before export. The [illustrated example](skills/blender-character-modeling/references/jade-guardian.md) includes the original four-view design, artist topology references, annotated corrections, wireframes, atlas previews and counts for all 120 LOW meshes. The example's 5,500 triangles and two 2,048 px maps describe one static asset. Choose targets for your own project.
 
 ## Install
 
@@ -66,6 +74,17 @@ Check positive-area overlaps per texture set, mirrored islands, seam placement,
 texel density and mip padding. Keep the source unchanged and prioritize the fixes.
 ```
 
+**Optimize a character like the cat example**
+
+```text
+$blender-character-modeling Tối ưu nhân vật trong file Blender theo cách làm mẫu mèo.
+Giữ nguyên HIGH. Lập bảng ngân sách khoảng 5.500 tris rồi dựng LOW bằng quad,
+giữ từng bộ phận riêng. Không dùng Decimate, QEM hoặc gộp cạnh.
+Kiểm tra đường bao, lưới mặt, tay và các khớp. Lưu bản quad với UV mới.
+Chia tam giác Fixed trên bản giao, bake Base Color và Normal 2048 × 2048.
+Mở lại file Blender, nhập thử FBX và cho xem wireframe cùng ảnh có texture.
+```
+
 ## Run the examples
 
 Run from the repository root. The example data is synthetic. The guides and measurements support modeling decisions. Creating a finished mesh, fitting a lens and extracting contours still require work in the modeling session.
@@ -92,4 +111,4 @@ python3 -m unittest discover -s tests -v
 python3 tests/blender_smoke.py
 ```
 
-The first command uses the Python standard library. The second runs background Blender sessions, creates temporary fixtures, verifies packed image guides, checks UV overlaps across objects and tests animated modifiers, matching camera framing, nonempty clay renders and source preservation. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay renders and source preservation. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.

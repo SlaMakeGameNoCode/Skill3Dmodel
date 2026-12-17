@@ -15,6 +15,8 @@ Keep camera, pose, resolution and color management fixed while changing one vari
 
 ## UV layout and texture transfer
 
+For a new low-poly mesh, use the [high-to-low workflow](low-poly-optimization.md) to settle the surface, normals and export diagonals before a tangent bake. For an existing paint or UV repair, keep the topology and preserved layers requested by the user.
+
 1. Inventory material slots, images, UV layers, render UV selection, texture resolution and color spaces. Preserve the source UV map and textures for a repair. Inspect each actual texture set or UDIM tile independently. Two materials may sample the same image.
 2. Plan seams at low-visibility transitions. Keep a stable facial island when practical. Hide cuts behind ears, under hair, inside sleeves and on less visible hand edges. Give finger webs, the thumb, lining, cuff thickness and bevel strips explicit consideration. Separate inner and outer layers if they need distinct paint.
 3. Unwrap, inspect with a checker and compare distortion in both principal directions. Check seams around eyelids, lips, nails, knuckles and trim. Allocate texel density to projected screen size and detail frequency. Recheck the smallest LOD and mip chain.

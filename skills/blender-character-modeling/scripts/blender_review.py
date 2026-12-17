@@ -24,14 +24,21 @@ def parse_args():
     p.add_argument("--exclude-modifier", help="Temporarily suppress matching modifier names (regex)")
     p.add_argument("--uv-domain", help="Material name regex for one shared texture set")
     p.add_argument("--uv-layer", help="Override the render UV for the overlap test")
+    p.add_argument("--low-poly", action="store_true", help="Report face types, manifold checks and parts.csv")
+    p.add_argument("--target-tris", type=int, help="Compare viewport triangles to a budget, implies --low-poly")
+    p.add_argument("--bake-mask", type=Path, help="Undilated white-hit mask for --uv-domain, one tile")
     p.add_argument("--clay", action="store_true", help="Render five orthographic views")
     p.add_argument("--size", type=int, default=512, help="Square render size in pixels")
     p.add_argument("--framing", type=Path, help="Reuse center and ortho scale from a prior report")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     if not bpy.app.background or not bpy.data.filepath:
         p.error("Open a .blend in a separate background Blender process")
-    if args.uv_layer and not args.uv_domain:
-        p.error("--uv-layer needs --uv-domain")
+    if (args.uv_layer or args.bake_mask) and not args.uv_domain:
+        p.error("--uv-layer and --bake-mask need --uv-domain")
+    if args.target_tris is not None:
+        if args.target_tris < 1:
+            p.error("--target-tris must be positive")
+        args.low_poly = True
     if not 64 <= args.size <= 4096:
         p.error("--size must be between 64 and 4096")
     if args.out.exists() or args.out.is_symlink():
@@ -115,6 +122,23 @@ def array(items, key, width, dtype):
     data = np.empty(len(items) * width, dtype=dtype)
     items.foreach_get(key, data)
     return data.reshape((-1, width))
+
+
+def load_mask(path):
+    image = bpy.data.images.load(str(path.resolve()), check_existing=False)
+    try:
+        image.colorspace_settings.name = "Non-Color"
+        width, height = image.size
+        if not width or not height or image.source != "FILE" or image.type != "IMAGE":
+            raise ValueError("Expected one readable mask image")
+        rgba = np.empty(width * height * 4, dtype=np.float32)
+        image.pixels.foreach_get(rgba)
+        red = rgba.reshape(height, width, 4)[:, :, 0]
+        if not np.isfinite(red).all():
+            raise ValueError("Non-finite bake mask")
+        return red >= 0.5
+    finally:
+        bpy.data.images.remove(image)
 
 
 def uv_stats(mesh):
@@ -272,6 +296,10 @@ def clay_views(snapshots, args, frame):
 
 def main():
     args = parse_args()
+    if args.uv_domain or args.low_poly:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if args.low_poly:
+        import low_poly
     scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
     selected, skipped = select_objects(scene, args)
     suppressed = suppress_modifiers(selected, args.exclude_modifier) if args.exclude_modifier else None
@@ -283,6 +311,8 @@ def main():
         if row is None:
             skipped["no_evaluated_faces"] += 1
             continue
+        if args.low_poly:
+            row["low_poly"] = low_poly.inspect(obj.data, ev.data)
         rows.append(row)
         included.append(obj)
         if args.clay:
@@ -334,14 +364,27 @@ def main():
             "Clay is opaque. Shaders, transparency and shader displacement are omitted.",
         ],
     }
+    if args.low_poly:
+        report["low_poly"] = low_poly.summarize(rows, args.target_tris)
+        report["limits"].append(
+            "BMesh manifold checks include open edges. Self-intersections and contacts are unchecked."
+        )
     if args.uv_domain:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
         from uv_overlap import check_domain
 
-        report["uv_overlap"] = check_domain(included, re.compile(args.uv_domain), args.uv_layer, array)
+        mask = load_mask(args.bake_mask) if args.bake_mask else None
+        report["uv_overlap"] = check_domain(
+            included, re.compile(args.uv_domain), args.uv_layer, array, mask=mask
+        )
+        if mask is not None:
+            report["limits"].append(
+                "The hit mask cannot distinguish a wrong donor or separate overlapping UVs."
+            )
     else:
         report["limits"].append("UV overlap was not tested.")
     args.out.mkdir(parents=True)
+    if args.low_poly:
+        low_poly.write_parts(args.out / "parts.csv", rows)
     if args.clay:
         report["clay_views"] = clay_views(snapshots, args, frame)
         report["image_size"] = [args.size, args.size]

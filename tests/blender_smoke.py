@@ -1,5 +1,6 @@
 """Exercise both Blender entry points in disposable background sessions."""
 
+import csv
 import hashlib
 import json
 import os
@@ -81,6 +82,10 @@ def test(root):
         "^Skin$",
         "--uv-layer",
         "Atlas",
+        "--bake-mask",
+        root / "hits.png",
+        "--target-tris",
+        "50",
         scene=source,
     )
     report = json.loads((review / "report.json").read_text(encoding="utf-8"))
@@ -97,6 +102,21 @@ def test(root):
     assert totals["different_modifier_settings"] == 1
     assert report["uv_overlap"]["positive_area_pairs"] == 1
     assert sorted(e["object"] for e in report["uv_overlap"]["examples"][0]) == ["Panel", "Stack"]
+    low = report["low_poly"]
+    assert low["delta_triangles"] == 1 and low["objects_without_base_uv"] == ["Cage"]
+    assert low["totals"]["base_quads"] == 6 and low["totals"]["evaluated_quads"] == 24
+    assert low["totals"]["evaluated_tri_faces"] == 3 and low["totals"]["non_manifold_edges"] == 7
+    assert low["totals"]["base_uv_islands"] == 2
+    with (review / "parts.csv").open(encoding="utf-8-sig", newline="") as fp:
+        parts = list(csv.DictReader(fp))
+    assert len(parts) == 3 and sum(int(row["evaluated_triangles"]) for row in parts) == 51
+    hits = report["uv_overlap"]["bake_coverage"]
+    assert hits["resolution"] == [8, 4] and hits["hit_texels"] == 31
+    assert hits["missed_texels"] == 1 and hits["hits_outside_uv"] == 0
+    assert hits["objects"] == [
+        {"name": "Panel", "expected_texels": 32, "missed_texels": 1},
+        {"name": "Stack", "expected_texels": 16, "missed_texels": 1},
+    ]
 
     rerun = root / "moved"
     blender(
@@ -117,6 +137,7 @@ def test(root):
         scene=source,
     )
     moved = json.loads((rerun / "report.json").read_text(encoding="utf-8"))
+    assert "low_poly" not in moved and not (rerun / "parts.csv").exists()
     assert moved["totals"]["meshes"] == 1 and moved["framing"]["possible_crop"]
     assert moved["totals"]["evaluated_triangles"] == 12
     assert moved["suppressed"]["muted_visibility_drivers"] == 1
@@ -124,13 +145,18 @@ def test(root):
     assert moved["framing"]["ortho_scale"] == report["framing"]["ortho_scale"]
     assert abs(moved["world_bounds"][1][0] - 5.0) < 1e-5
     blender(review_script, *scope, "--out", review, scene=source, fail=True)
+    rejected = root / "invalid"
+    blender(review_script, *scope, "--out", rejected, "--target-tris", "0", scene=source, fail=True)
+    blender(review_script, *scope, "--out", rejected, "--bake-mask", root / "hits.png", scene=source, fail=True)
+    assert not rejected.exists()
     blender(
         review_script, *scope, "--out", root / "empty", "--include", "^Missing$", scene=source, fail=True
     )
     assert digest(source) == original
     blender(FIXTURE, "verify", root, SCRIPTS, scene=stage)
     print(
-        f"Blender {report['blender_version']} passed stage, mesh, UV, clay and source integrity checks."
+        f"Blender {report['blender_version']} passed stage, mesh, UV, bake mask, quad loop, "
+        "clay and source integrity checks."
     )
 
 

@@ -1,0 +1,122 @@
+﻿Mã,Nhóm,Bộ phận,Quad trước khi chia,Tris,Đảo UV
+Q000,"Mũ, sừng và trang sức",Vòm mũ và lớp lót,108,216,4
+Q001,"Mũ, sừng và trang sức",Đế huy hiệu trán,12,24,1
+Q002,"Mũ, sừng và trang sức",Chóp tròn huy hiệu,16,32,1
+Q003,"Mũ, sừng và trang sức",Đế sừng,12,24,1
+Q004,"Mũ, sừng và trang sức",Sừng vàng,16,32,1
+Q005,"Mũ, sừng và trang sức",Vòng lông sừng,24,48,1
+Q006,"Mũ, sừng và trang sức",Vòng lông sừng,24,48,1
+Q007,"Mũ, sừng và trang sức",Chân râu lân,6,12,1
+Q008,"Mũ, sừng và trang sức",Chân râu lân,6,12,1
+Q009,"Mũ, sừng và trang sức",Hạt tròn trên râu,32,64,1
+Q010,"Mũ, sừng và trang sức",Hạt tròn trên râu,32,64,1
+Q011,"Mũ, sừng và trang sức",Cầu nối trán,16,32,1
+Q012,"Mũ, sừng và trang sức",Khoen vàng trán,8,16,1
+Q013,"Mũ, sừng và trang sức",Khoen vàng trán,8,16,1
+Q014,"Mũ, sừng và trang sức",Nút hai bên trán,10,20,1
+Q015,"Mũ, sừng và trang sức",Nút hai bên trán,10,20,1
+Q018,"Mũ, sừng và trang sức",Đồng xu thái dương,12,24,1
+Q019,"Mũ, sừng và trang sức",Đồng xu thái dương,12,24,1
+Q020,"Mũ, sừng và trang sức",Dây viền mũ,40,80,1
+Q021,"Mũ, sừng và trang sức",Dây viền mũ,40,80,1
+Q022,"Mắt lân, tai và cánh mũ",Mắt lân trên mũ,20,40,1
+Q023,"Mắt lân, tai và cánh mũ",Mắt lân trên mũ,20,40,1
+Q024,"Mắt lân, tai và cánh mũ",Tai lân,26,52,1
+Q025,"Mắt lân, tai và cánh mũ",Tai lân,26,52,1
+Q026,"Mắt lân, tai và cánh mũ",Cánh tai ngoài,18,36,1
+Q027,"Mắt lân, tai và cánh mũ",Cánh tai ngoài,18,36,1
+Q028,"Mắt lân, tai và cánh mũ",Cánh tai phía sau,18,36,1
+Q029,"Mắt lân, tai và cánh mũ",Cánh tai phía sau,18,36,1
+Q030,"Mắt lân, tai và cánh mũ",Ngọn lông trong tai,8,16,1
+Q031,"Mắt lân, tai và cánh mũ",Ngọn lông trong tai,8,16,1
+Q032,"Mắt lân, tai và cánh mũ",Cánh mày chính,32,64,1
+Q033,"Mắt lân, tai và cánh mũ",Cánh mày chính,32,64,1
+Q034,"Mắt lân, tai và cánh mũ",Cánh mày rẽ nhánh,14,28,1
+Q035,"Mắt lân, tai và cánh mũ",Cánh mày rẽ nhánh,14,28,1
+Q036,"Mắt lân, tai và cánh mũ",Cánh mây trên mày,14,28,1
+Q037,"Mắt lân, tai và cánh mũ",Cánh mây trên mày,14,28,1
+Q038,"Mắt lân, tai và cánh mũ",Ngọn thái dương,8,16,1
+Q039,"Mắt lân, tai và cánh mũ",Ngọn thái dương,8,16,1
+Q040,"Mắt lân, tai và cánh mũ",Quạt lông thái dương,8,16,1
+Q041,"Mắt lân, tai và cánh mũ",Quạt lông thái dương,8,16,1
+Q042,"Mắt lân, tai và cánh mũ",Dải lông dưới mắt lân,16,32,1
+Q043,"Mắt lân, tai và cánh mũ",Dải lông dưới mắt lân,16,32,1
+Q044,"Mắt lân, tai và cánh mũ",Cánh nhỏ dưới mắt lân,8,16,1
+Q045,"Mắt lân, tai và cánh mũ",Cánh nhỏ dưới mắt lân,8,16,1
+Q046,"Vành mũ, má và gáy",Vành bờm bao mặt,132,264,1
+Q047,"Vành mũ, má và gáy",Lọn má dài,18,36,1
+Q048,"Vành mũ, má và gáy",Lọn má dài,18,36,1
+Q049,"Vành mũ, má và gáy",Lọn má trên,8,16,1
+Q050,"Vành mũ, má và gáy",Lọn má trên,8,16,1
+Q051,"Vành mũ, má và gáy",Lọn má vểnh,14,28,1
+Q052,"Vành mũ, má và gáy",Lọn má vểnh,14,28,1
+Q053,"Vành mũ, má và gáy",Lọn quặp sau,14,28,1
+Q054,"Vành mũ, má và gáy",Lọn quặp sau,14,28,1
+Q055,"Vành mũ, má và gáy",Nếp bờm cuộn,10,20,1
+Q056,"Vành mũ, má và gáy",Nếp bờm cuộn,10,20,1
+Q057,"Vành mũ, má và gáy",Lọn dưới má,8,16,1
+Q058,"Vành mũ, má và gáy",Lọn dưới má,8,16,1
+Q059,"Vành mũ, má và gáy",Cánh giữa gáy dài,18,36,1
+Q060,"Vành mũ, má và gáy",Cánh gáy dài,16,32,1
+Q061,"Vành mũ, má và gáy",Cánh gáy dài,16,32,1
+Q062,"Vành mũ, má và gáy",Cánh gáy ngoài,12,24,1
+Q063,"Vành mũ, má và gáy",Cánh gáy ngoài,12,24,1
+Q064,"Vành mũ, má và gáy",Cánh gáy tầng giữa,14,28,1
+Q065,"Vành mũ, má và gáy",Cánh gáy tầng giữa,14,28,1
+Q066,"Vành mũ, má và gáy",Lọn giữa gáy,18,36,1
+Q067,"Vành mũ, má và gáy",Cánh gáy ngắn,10,20,1
+Q068,"Vành mũ, má và gáy",Cánh gáy ngắn,10,20,1
+Q069,"Vành mũ, má và gáy",Lọn gáy trên cùng,14,28,1
+Q070,Đầu và mặt mèo,Đầu và mặt mèo,66,132,3
+Q073,Đầu và mặt mèo,Mắt mèo,16,32,2
+Q074,Đầu và mặt mèo,Mắt mèo,16,32,2
+Q081,Đầu và mặt mèo,Mũi mèo,12,24,2
+Q085,Cổ và thân áo,Cổ,14,28,1
+Q086,Cổ và thân áo,Thân áo,60,120,2
+Q087,Cổ và thân áo,Viền lông cổ,32,64,1
+Q088,Tay áo và cổ tay,Tay áo trên,32,64,1
+Q089,Tay áo và cổ tay,Viền cổ tay,32,64,1
+Q090,Tay áo và cổ tay,Ống tay dưới,16,32,1
+Q091,Tay áo và cổ tay,Tay áo trên,32,64,1
+Q092,Tay áo và cổ tay,Viền cổ tay,32,64,1
+Q093,Tay áo và cổ tay,Ống tay dưới,16,32,1
+Q094,"Đai, váy và nơ",Váy quấn,64,128,1
+Q095,"Đai, váy và nơ",Đai lưng,48,96,1
+Q096,"Đai, váy và nơ",Gấu váy,64,128,1
+Q107,"Đai, váy và nơ",Quả bông nơ,30,60,1
+Q108,"Đai, váy và nơ",Quả bông nơ,30,60,1
+Q109,Chuông và móc,Quả chuông ngực,40,80,2
+Q128,Chuông và móc,Khoen treo chuông,12,24,1
+Q129L,Chân và giày,Ống quần và chân L,32,64,1
+Q129R,Chân và giày,Ống quần và chân R,32,64,1
+Q130,Chân và giày,Viền lông cổ giày,32,64,1
+Q131,Chân và giày,Viền lông cổ giày,32,64,1
+Q132,Chân và giày,Ống giày,16,32,1
+Q133,Chân và giày,Ống giày,16,32,1
+Q134,Chân và giày,Bàn chân và đế giày,32,64,1
+Q135,Chân và giày,Bàn chân và đế giày,32,64,1
+Q136,Đuôi,Gốc đuôi,24,48,1
+Q137,Đuôi,Chóp đuôi,14,28,1
+Q138,Đuôi,Lọn đuôi trên,8,16,1
+Q139,Đuôi,Lọn đuôi dưới,8,16,1
+Q140,Đuôi,Cánh đuôi trái,8,16,1
+Q141,Đuôi,Cánh đuôi phải,8,16,1
+Q142,Đuôi,Vệt lông lớn,8,16,1
+Q143,Đuôi,Túm lông phải,8,16,1
+Q144,Đuôi,Túm lông trái,8,16,1
+Q145,Bàn tay,Tay thả lỏng,119,238,2
+Q151,Bàn tay,Tay cầm trượng,151,302,2
+Q156,Trượng và ngọc,Quả ngọc đầu trượng,60,120,2
+Q157,Trượng và ngọc,Cán trượng,40,80,1
+Q158,Trượng và ngọc,Đế trượng,12,24,1
+Q159,Trượng và ngọc,Bệ ngọc,16,32,1
+Q160,Trượng và ngọc,Cánh đỡ ngọc,8,16,1
+Q161,Trượng và ngọc,Cánh đỡ ngọc,8,16,1
+Q162,Trượng và ngọc,Cánh đỡ ngọc,8,16,1
+Q163,Cánh mây,Mây vàng cuộn,46,92,2
+Q164,Cánh mây,Cánh trắng,14,28,1
+Q165,Cánh mây,Ổ đá hai mặt,8,16,1
+Q166,Cánh mây,Đá đỏ hai mặt,8,16,1
+Q167,Cánh mây,Ổ đá hai mặt,8,16,1
+Q168,Cánh mây,Đá đỏ hai mặt,8,16,1
+TỔNG,13 nhóm,120 mesh,2750,5500,134

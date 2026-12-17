@@ -79,7 +79,53 @@ def intersections(triangles, tolerance=1e-10):
     }
 
 
-def check_domain(objects, material_pattern, layer_name, array):
+def bake_coverage(parts, names, mask):
+    """Compare a margin-free hit mask with UV pixel centers, bottom row first."""
+    height, width = mask.shape
+    expected = np.zeros_like(mask, dtype=bool)
+    objects = []
+    for name, triangles in zip(names, parts):
+        if not np.isfinite(triangles).all() or triangles.min() < 0 or triangles.max() > 1:
+            raise ValueError(f"Bake coverage requires finite UVs in a single 0–1 tile on {name}")
+        points = triangles * [width, height]
+        lo = np.floor(points.min(axis=1)).astype(int)
+        hi = np.ceil(points.max(axis=1)).astype(int)
+        x0, y0 = lo.min(axis=0)
+        x1, y1 = hi.max(axis=0)
+        local = np.zeros((y1 - y0, x1 - x0), dtype=bool)
+        for (a, b, c), (left, bottom), (right, top) in zip(points, lo, hi):
+            u, v = b - a, c - a
+            det = u[0] * v[1] - u[1] * v[0]
+            if abs(det) <= 2e-12 * width * height:
+                continue
+            dx = np.arange(left, right) + 0.5 - a[0]
+            # Bound scratch space even for triangles spanning the whole atlas.
+            for r in range(bottom, top, 128):
+                end = min(top, r + 128)
+                dy = np.arange(r, end)[:, None] + 0.5 - a[1]
+                s = (dx * v[1] - dy * v[0]) / det
+                t = (dy * u[0] - dx * u[1]) / det
+                inside = (s >= 0) & (t >= 0) & (s + t <= 1)
+                local[r - y0 : end - y0, left - x0 : right - x0] |= inside
+        expected[y0:y1, x0:x1] |= local
+        missing = local & ~mask[y0:y1, x0:x1]
+        objects.append({
+            "name": name,
+            "expected_texels": int(local.sum()),
+            "missed_texels": int(missing.sum()),
+        })
+    misses = expected & ~mask
+    return {
+        "resolution": [width, height],
+        "expected_texels": int(expected.sum()),
+        "hit_texels": int((expected & mask).sum()),
+        "missed_texels": int(misses.sum()),
+        "hits_outside_uv": int((mask & ~expected).sum()),
+        "objects": objects,
+    }
+
+
+def check_domain(objects, material_pattern, layer_name, array, mask=None):
     """Combine base polygon corners across selected meshes in the same paint domain."""
     parts, faces, ends, names = [], [], [], []
     end = 0
@@ -126,4 +172,6 @@ def check_domain(objects, material_pattern, layer_name, array):
     result["examples"] = [[address(a), address(b)] for a, b in result["examples"]]
     result["material_regex"] = material_pattern.pattern
     result["layer"] = layer_name or "active render UV per mesh"
+    if mask is not None:
+        result["bake_coverage"] = bake_coverage(parts, names, mask)
     return result

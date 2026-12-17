@@ -103,6 +103,57 @@ blender --background --factory-startup --disable-autoexec character.blend \
   --out skin-check --uv-domain '^(Face|Body)$' --uv-layer Skin
 ```
 
-`--uv-domain` selects base polygons by material name regex. Include all materials sharing **one** intended paint surface. Repeat in separate runs for different atlases. For unassigned slots the name is the empty string. Without `--uv-layer`, the overlap test uses each mesh's render UV. The layer override affects only this test.
+`--uv-domain` selects base polygons by material name regex. Include all materials sharing **one** intended paint surface. Repeat in separate runs for different atlases. For unassigned slots the name is the empty string. Without `--uv-layer`, the overlap test uses each mesh's render UV. The layer override applies to the overlap test and optional bake mask.
 
 `uv_overlap.positive_area_pairs` counts intersecting triangle pairs across the selected objects. A shared edge or vertex alone is excluded. Examples identify up to twelve pairs by object and zero-based polygon index. Count pairs separately from overlapped area or bad islands. Inspect intentional stacks, mirrored parts and tiny slivers individually. The test uses raw UV coordinates, skips non-finite or collapsed triangles (area at most 1e-12), and uses a 1e-10 UV distance tolerance. It does not simulate wrapping, modifiers, shader transforms, padding or mip bleed. A very dense selection can exceed the candidate limit. A partial check cannot certify a full atlas.
+
+## Build predictable quad strips
+
+Use `scripts/quad_loops.py` from a modeling script. The module uses standard Python and returns positions and ordered quads. For example, with the skill's scripts directory on the Python path, create a detached Blender mesh for fitting.
+
+```python
+import bpy
+from quad_loops import orb
+
+vertices, faces = orb(segments=12, bands=6)
+mesh = bpy.data.meshes.new("Orb cage")
+mesh.from_pydata(vertices, [], faces)
+mesh.update()
+```
+
+- `orb(segments, bands)` has unit radius, two poles and `bands - 1` perimeter rings. It gives `segments × (bands - 1)` quads. With 12 × 6 the cost is 120 triangles. With 12 × 8 it is 168. Fit the mesh and inspect the result before committing it.
+- `shell(rings, poles=(start, end))` joins profiles sampled at corresponding indices, then caps the ends. Each ring contains the same even number of XYZ positions ordered counterclockwise when viewed from the end toward the start. Supply distinct pole points slightly beyond the end rings. Each pair of polar sectors forms a quad. Fixed triangulation splits corners 0 and 2 to restore spokes. Use `shell(rings)` for open ends or `shell(rings, cyclic=True)` for a belt or trim. Omit repeated closure points and the duplicate closing ring.
+- The functions connect the supplied samples. The caller controls section frames, twist, surface fitting and material assignment. Inspect concavity, winding, intersections and the actual fixed diagonals. Neither helper modifies an existing object or performs projection.
+
+## Review a triangle budget
+
+Use a fresh output directory for each saved version. Scope the review to the visible character collection. Set the target for the selected LOD.
+
+```bash
+blender --background --factory-startup --disable-autoexec quads.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --collection LOW --target-tris 5500 --out quad-review
+blender --background --factory-startup --disable-autoexec low.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --collection LOW --target-tris 5500 --out low-review --uv-domain '.*'
+```
+
+- `--target-tris N` enables `--low-poly`. Omit the target and pass `--low-poly` alone to inventory an unbudgeted mesh. Both write `parts.csv` and add `low_poly` to `report.json`. The signed delta equals evaluated viewport triangles minus the target. Positive means over budget. A delta is a measurement, so inspect the report even when the command succeeds.
+- Compare base quads to base polygons. Check evaluated triangle faces, quads and n-gons separately from the tessellated total. Review non-manifold edge and vertex counts, inconsistent winding between adjacent faces, loose geometry and zero-area triangles. Open edges count as non-manifold. Check globally inverted shells, self-intersections, near-zero areas, contact and silhouette separately.
+- Island counts use the **base render UV** across each mesh, connecting polygons only across a mesh edge with identical UVs at both endpoints. They ignore seam flags and material filtering. Missing layers are listed separately and contribute no islands. An alternate `--uv-layer` applies to overlap and mask checks only.
+- Use `--uv-domain '.*'` only when all selected faces share one atlas. Compare each atlas separately otherwise. Excluded meshes, viewport-only settings, render-only modifiers and FBX import differences still need a separate check.
+
+## Check projection coverage
+
+Capture a black-and-white hit mask from the same selected-to-active bake before bleed. Use a verified hit channel or a diagnostic pass with white emission on the isolated sources and a black background. Keep the receiver UVs, donor alignment, cage, ray settings and resolution identical. Use zero margin and retain hits from all batches. Avoid deriving the mask by thresholding the color or normal texture.
+
+```bash
+blender --background --factory-startup --disable-autoexec low.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --collection LOW --uv-domain '.*' --bake-mask hits.png \
+  --target-tris 5500 --out projection-review
+```
+
+Use a single 0–1 UV tile and a flat image such as an opaque PNG. The mask is read as Non-Color with red ≥ 0.5 for a hit. `uv_overlap.bake_coverage` compares the union of base UV triangle footprints at pixel centers against the mask. It reports image dimensions, expected, hit and missed texels, hits outside the footprint and per-object misses. Boundary sampling may leave additional hits outside this footprint. Shared pixels count once in the total and once per participating object in the breakdown.
+
+Check for missing objects, empty footprints, overlaps and skipped collapsed triangles before interpreting a zero miss count. Stacked islands can hide misses. A white mask cannot detect wrong-source hits, a bad tangent basis or an incorrect color space. Inspect actual shaded results at matched angles.
