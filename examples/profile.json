@@ -1,0 +1,16 @@
+{
+  "image_size": [600, 1000],
+  "axis_x": 300,
+  "top_y": 50,
+  "ground_y": 950,
+  "landmarks": {
+    "Crown": [310, 76],
+    "EyeLine": [262, 150],
+    "Chin": [249, 192],
+    "Occiput": [350, 125],
+    "Pelvis": [306, 477],
+    "Knee.Left": [284, 711]
+  },
+  "inferred": ["Crown", "Occiput", "Pelvis"],
+  "spans": {"Head depth at selected landmarks": ["EyeLine", "Occiput"]}
+}

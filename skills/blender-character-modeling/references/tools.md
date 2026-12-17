@@ -1,0 +1,108 @@
+# Reference and review tools
+
+Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell and a `blender` executable.
+
+## Build an orthographic guide scene
+
+Use `reference_stage.py` for near-orthographic art. Match perspective and pose separately for a posed illustration. Record pixel coordinates from the top left with Y positive downward. Use consistent anatomical or silhouette endpoints for normalization across views.
+
+A minimal `front.json` with optional measurement spans and inferred landmarks looks like this.
+
+```json
+{
+  "image_size": [800, 1200],
+  "axis_x": 400,
+  "top_y": 60,
+  "ground_y": 1140,
+  "landmarks": {
+    "Crown": [400, 91],
+    "Chin": [400, 230],
+    "Coat.Left": [248, 298],
+    "Coat.Right": [552, 298]
+  },
+  "inferred": ["Crown"],
+  "spans": {"Coat width": ["Coat.Left", "Coat.Right"]}
+}
+```
+
+Only the front JSON is required as input. Supply either image and the profile JSON when available. Image dimensions must agree with the corresponding JSON.
+
+```bash
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python "$SKILL/scripts/reference_stage.py" -- \
+  --front front.json --front-image front.png \
+  --profile profile.json --profile-image profile.png --profile-facing left \
+  --out stage-v01.blend
+```
+
+- Height from `top_y` to `ground_y` is one Blender unit. X runs across the front image, Z points up and the character faces negative Y. With the nose pointing to screen left in the profile, the camera sits at positive X. Use `--profile-facing right` for a right-facing plate.
+- In the Outliner, switch the eye icons of `Guides | Front` and `Guides | Profile`. Select the corresponding `Orthographic` camera and use **Set Active Camera**. Enable overlays. Packed image empties stay out of renders.
+- Named axes mark observed positions and spheres mark inferred ones. The Text Editor contains `Reference measurements.json` with normalized coordinates, horizontal spans and profile-minus-front height residuals for matching names. Spans only measure the horizontal component. Reuse a label across views only for the same feature.
+- The JSON records the initial stage. Moving guides does not recompute it. Change the source coordinates and regenerate a new version for repeatable measurements.
+
+## Reserve and score unseen views
+
+`view_checks.py` uses standard Python 3. Pick contiguous intervals **before** fitting. For an eight-frame example, reserve frames 3–4 and keep neighbors 2 and 5 out of fitting. Repeat `--holdout START:END` for additional ranges. Frames are one-based and inclusive. `--loop` wraps the guard band across the ends of a cyclic sequence.
+
+```bash
+python3 "$SKILL/scripts/view_checks.py" split --frames 8 \
+  --holdout 3:4 --guard 1 --output plan.json
+python3 "$SKILL/scripts/view_checks.py" score contours.csv \
+  --plan plan.json --output score.json
+```
+
+Use one of the following CSV schemas. The script scores measurements you supply. It does not extract contours or estimate camera parameters.
+
+```csv
+frame,point,reference_y,baseline_y,candidate_y
+3,x255,80,83,81
+3,x256,81,85,80
+3,x257,82,87,83
+4,x257,83,84,85
+```
+
+Alternatively, provide per-frame mean absolute errors over the same valid samples.
+
+```csv
+frame,count,baseline_mae,candidate_mae
+3,3,4,1
+4,1,1,2
+```
+
+Both examples give a point-weighted MAE of 3.25 px before and 1.25 px after. Frame 4 regresses. A negative `delta` means the candidate improved. `reduction_percent` is null when the baseline error is zero. With `--plan`, every reserved frame must be present. Without a plan, the report scores all supplied frames. A plan cannot establish that a fitting procedure honored the split.
+
+Use corresponding visible columns in the original pixel grid. Declare exclusions and occlusions before comparing variants. Never mix unscaled crops or count a point twice. When the contour is not single-valued along Y, use an appropriate distance metric outside this helper.
+
+## Inspect a saved Blender scene
+
+For a quick inventory omit `--clay`. For matched views, run the baseline first, then pass its report to the revision. Use fresh output directories.
+
+```bash
+blender --background --factory-startup --disable-autoexec before.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --collection Character --frame 1 --out before --clay --size 512
+blender --background --factory-startup --disable-autoexec after.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --collection Character --frame 1 --out after --clay --size 512 \
+  --framing before/report.json
+```
+
+- `--scene` and `--collection` use exact names. Defaults are the current scene and all eligible meshes. Collections include descendants. The tool considers mesh objects visible in the active view layer and enabled for rendering. `--include` and `--exclude` search object names with case-sensitive regular expressions. Exclusion takes precedence. Check `skipped` and `objects` in `report.json`.
+- Counts distinguish base vertices, polygons and triangles from evaluated geometry at the requested frame. The dependency graph uses viewport modifier settings. Inspect render-only modifiers, subdivision levels, instances, curves, hair systems and exporter triangulation separately. Boundary edges may be intentional openings. Shape key values summarize the current state.
+- If an outline comes from a modifier, try `--exclude-modifier '^Ink'` on a diagnostic run. The script sets the frame first, temporarily mutes matching viewport visibility drivers and verifies the evaluated flags. Inspect `suppressed` and compare triangle counts. The source file stays unchanged. For a separate outline object, use `--exclude` instead.
+- `--clay` produces five square transparent PNGs with Cycles on CPU. Cameras look from negative Y, positive X with negative Y, positive X, positive Y and negative X. Lighting turns with the camera. Inspect `framing.possible_crop` when reusing a report. Choose equivalent scene units, object transforms and pose. The tool does not register assets.
+- Clay uses opaque copies of evaluated meshes. It ignores shaders, alpha cards and shader displacement. Separate accessories, outline geometry and solids before diagnosing anatomy. Also render the matched source camera in the intended material setup.
+
+### UV overlap within one texture set
+
+The default audit reports the base render UV layer per object, collapsed triangles, negative orientation, corners outside the unit square and non-finite UVs. An explicit shader UV Map node can select a different layer. Verify the node tree first.
+
+```bash
+blender --background --factory-startup --disable-autoexec character.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --out skin-check --uv-domain '^(Face|Body)$' --uv-layer Skin
+```
+
+`--uv-domain` selects base polygons by material name regex. Include all materials sharing **one** intended paint surface. Repeat in separate runs for different atlases. For unassigned slots the name is the empty string. Without `--uv-layer`, the overlap test uses each mesh's render UV. The layer override affects only this test.
+
+`uv_overlap.positive_area_pairs` counts intersecting triangle pairs across the selected objects. A shared edge or vertex alone is excluded. Examples identify up to twelve pairs by object and zero-based polygon index. Count pairs separately from overlapped area or bad islands. Inspect intentional stacks, mirrored parts and tiny slivers individually. The test uses raw UV coordinates, skips non-finite or collapsed triangles (area at most 1e-12), and uses a 1e-10 UV distance tolerance. It does not simulate wrapping, modifiers, shader transforms, padding or mip bleed. A very dense selection can exceed the candidate limit. A partial check cannot certify a full atlas.

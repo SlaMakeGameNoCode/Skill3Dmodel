@@ -1,0 +1,23 @@
+{
+  "image_size": [800, 1200],
+  "axis_x": 400,
+  "top_y": 60,
+  "ground_y": 1140,
+  "landmarks": {
+    "Hair.Left": [310, 140],
+    "Hair.Right": [490, 140],
+    "Crown": [400, 91],
+    "EyeLine": [400, 177],
+    "Chin": [400, 230],
+    "Coat.Left": [248, 298],
+    "Coat.Right": [552, 298],
+    "Wrist.Left": [218, 603],
+    "Pelvis": [400, 565],
+    "Knee.Left": [330, 849]
+  },
+  "inferred": ["Crown", "Pelvis"],
+  "spans": {
+    "Hair width": ["Hair.Left", "Hair.Right"],
+    "Shoulder shell": ["Coat.Left", "Coat.Right"]
+  }
+}

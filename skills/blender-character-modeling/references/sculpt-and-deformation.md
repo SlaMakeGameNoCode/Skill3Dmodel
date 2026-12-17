@@ -1,0 +1,45 @@
+# Character sculpt and deformation
+
+## Establish the masses
+
+Keep a low-resolution, editable blockout while camera and proportion judgments are still changing. Work symmetrically in local space where the design allows. Layer pose and expression asymmetry afterward. Compare a flat silhouette at thumbnail size and a clay turn in front, profile, three-quarter and rear views.
+
+- **Head and shoulders.** Separate cranial vault, jaw, hair shell, neck, trapezius, clavicles, deltoid caps and costume padding. If the head appears small, compare chin-to-crown height, hair width, neck width and the acromion span. Hide shoulder armor and bangs in turn. A broad epaulet and narrow hair envelope can compound without an undersized skull.
+- **Torso and pelvis.** Block the rib cage and pelvic basin with independent axes. Check the sternum, waist compression, shoulder girdle, iliac crests and gluteal volume in profile. Use a proxy under clothing where its volume affects drape or motion. A fully detailed hidden body is optional.
+- **Arms and legs.** Locate joint centers first. Trace humerus, elbow hinge, forearm rotation, wrist and palm. Check femur length against tibia, patella direction, ankle tilt, arch and heel contact. Compare negative space between the arm and flank, and between the legs. Separate garment hems, waistbands and boot shafts from anatomical landmarks.
+- **Stylization.** Preserve the design's head units, limb taper, feature spacing and line rhythm. Anatomy guides volume, attachment and articulation. Avoid enforcing one real-world head count, shoulder ratio, or hand-to-face ratio across designs.
+
+## Move from blockout to a sculpt in Blender
+
+1. Place the symmetry plane through the neutral character. Establish local axes and verify object scale on new proxy meshes. Use a Mirror modifier with clipping and a small merge distance when bilateral symmetry helps. Preserve a separate pose-matched version for an asymmetric illustration.
+2. Start with a low-density cage or simple volumes. Use Grab and Elastic Deform for the silhouette, Clay Strips for volume and Scrape or Flatten to clarify planes. Check a rotating clay view at the actual display size. Resolve the join between forms before adding eyelid creases or surface detail.
+3. For a new sculpt, voxel remesh only masses that should fuse. Size the voxels against the narrowest gap to preserve. Keep hair locks, eyelids, fingers and cloth layers separate when their gaps or independent motion matter. Save a copy before changing connectivity. Do not remesh a bound or morph-bearing source mesh in place.
+4. On a suitable quad cage, use Multiresolution to separate broad edits from finer forms. For a dense reconstruction, retopologize over the preserved sculpt with face snapping or Shrinkwrap. Limit projection to the intended target, especially between fingers, lips and stacked clothing. Verify the cage with subdivision both enabled and disabled.
+
+## Face and hair
+
+1. Block the cranium, orbital rims, zygomatic planes, maxilla, mandible and chin. Trace the profile through brow, nasal bridge, nose tip, lips and chin. Inspect horizontal sections through the eyes, cheeks and jaw. Review the mandibular angle against the ear base and neck insertion.
+2. Rough in the hair envelope early so facial proportions can be judged in context. Check the bare skull independently before locking the fringe. Break hair into primary masses, secondary locks, then accent strands. Control root direction, cross-section, taper, overlaps, nape thickness and sideburn clearance.
+3. For an oblique eye defect, compare the same side with hair hidden, lashes hidden and ink disabled. Identify whether the problem follows a lock, lid margin, eye surface, UV projection or outline shell. Compare eye corners, brow angle, exposed iris and upper-lid overlap under the bangs. Test the far eye at three-quarter yaw.
+4. If blinking is required, build a curved eyeball or stylized eye patch and conform both lid margins to it. In a fixed-gaze blink the lids move over the iris. Keep the iris shape stable. Bind lashes to the lid margin. Check open, half-closed, near-closed, fully closed and a wink in profile and from below. Add in-betweens or corrective shapes when linear interpolation cuts through the eye. Test gaze extremes if supported.
+5. For static painted eyes, verify the projected result at the intended views. A flat color pass can preserve graphic eye details that vanish in clay. Check the underlying volume in clay and the drawn identity in color.
+
+## Hands and cuffs
+
+- Build the palm as a shallow arch with a thenar eminence, hypothenar volume and a distinct thumb saddle. Check the first web space and the thumb's opposition plane from dorsal, palmar and edge views.
+- Place the metacarpophalangeal joints on an arc. Offset the webbing relative to the knuckles. Define the proximal and distal interphalangeal creases, fingertip pads, curved nail beds and individual finger axes. The thumb has two phalanges. Compare the fingertip cascade in the reference pose, allowing for foreshortening.
+- Stagger resting flexion. Test relaxed, splayed, flexed and task-specific poses. Scrub combinations such as partial curl plus spread. Look for collapsed webs, pinched knuckles, flat finger pads, nail penetration, thumb collision and an abrupt wrist-to-cuff transition.
+- Grouped Curl and Spread shape keys can demonstrate limited motion. For independent phalanx control, place joint pivots, orient flexion axes, skin the fingers and verify weights. A closed fist or object grip needs its own contact test.
+
+## Retopology and pose testing
+
+Choose topology for the actual deformation and runtime budget. Keep a high-resolution sculpt as the bake source when remeshing. Preserve the original vertex count and order for existing morph targets unless explicitly rebuilding them. For a modifier-based mesh, inspect both the base cage and evaluated result.
+
+| Region | Edge flow and check |
+| --- | --- |
+| Orbit and mouth | Follow lid and lip contours with continuous loops. Route poles away from folding margins. Check blink, smile or lip seal only where required. |
+| Shoulder and hip | Carry loops around the deltoid and inguinal fold. Test arm elevation, cross-body reach, hip flexion and twisting for collapse and clothing penetration. |
+| Elbow and knee | Place support loops around the hinge. Allow compression on the inside and retain volume on the outside. Scrub intermediate flexion. |
+| Hand | Route loops around the base of each digit with enough web depth for spreading. Test knuckle compression, thumb opposition and finger-to-finger contact. |
+
+Prototype a difficult eye or hand before scaling the approach to both sides. For a deformable asset, validate a coarse bind or shape-key set before final UV layout. Check neutral pose, extremes, intermediate poses and required combinations. Inspect mesh self-intersection separately from collisions between distinct shells. Recheck after subdivision, corrective shapes, solidification and LOD generation.
