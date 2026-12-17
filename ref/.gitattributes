@@ -1,0 +1,10 @@
+# Preserve original asset bytes and avoid text diffs for embedded media.
+*.blend binary
+*.fbx binary
+*.mp4 binary
+*.pdf binary
+*.png binary
+*.html binary
+*.csv text eol=lf
+*.json text eol=lf
+SHA256SUMS text eol=lf

@@ -1,0 +1,45 @@
+{
+  "image_size": [
+    384,
+    756
+  ],
+  "axis_x": 192,
+  "top_y": 56,
+  "ground_y": 730,
+  "landmarks": {
+    "Hair.ImageLeft": [
+      142,
+      98
+    ],
+    "Hair.ImageRight": [
+      242,
+      112
+    ],
+    "Coat.ImageLeft": [
+      110,
+      204
+    ],
+    "Coat.ImageRight": [
+      274,
+      204
+    ],
+    "EyeLine": [
+      192,
+      122
+    ],
+    "Chin": [
+      192,
+      158
+    ]
+  },
+  "spans": {
+    "Hair": [
+      "Hair.ImageLeft",
+      "Hair.ImageRight"
+    ],
+    "Coat": [
+      "Coat.ImageLeft",
+      "Coat.ImageRight"
+    ]
+  }
+}

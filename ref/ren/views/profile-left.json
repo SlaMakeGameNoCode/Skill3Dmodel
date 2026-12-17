@@ -1,0 +1,33 @@
+{
+  "image_size": [
+    384,
+    756
+  ],
+  "axis_x": 192,
+  "top_y": 56,
+  "ground_y": 721,
+  "landmarks": {
+    "Hair.Anterior": [
+      139,
+      101
+    ],
+    "Hair.Posterior": [
+      241,
+      115
+    ],
+    "EyeLine": [
+      166,
+      121
+    ],
+    "Chin": [
+      168,
+      157
+    ]
+  },
+  "spans": {
+    "Hair": [
+      "Hair.Anterior",
+      "Hair.Posterior"
+    ]
+  }
+}

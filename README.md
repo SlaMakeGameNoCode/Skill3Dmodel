@@ -14,6 +14,12 @@ The workflow separates camera and pose errors from anatomy, hair volume, clothin
 
 The [optimization guide](skills/blender-character-modeling/references/low-poly-optimization.md) explains how to preserve the source, budget and fit separate parts, keep editable loops and check a bake before export. The [illustrated example](skills/blender-character-modeling/references/jade-guardian.md) includes the original four-view design, artist topology references, annotated corrections, wireframes, atlas previews and counts for all 120 LOW meshes. The example's 5,500 triangles and two 2,048 px maps describe one static asset. Choose targets for your own project.
 
+## Reference pack · Ren and Koharu
+
+[Browse the references](ref/README.md) or open [Ren in Blender](ref/ren/ren-reference.blend). Keep the [ren folder](ref/ren/) intact so Blender can resolve the linked images. Frames 1–4 switch between the four camera views. The pack includes the original concept, white-background turnaround plates, both FBX inputs, a 4K base color map, diagnostic close-ups, a modeling video and a [Koharu contour exercise](ref/README.md#koharu).
+
+The installation below includes the Jade Guardian example. Clone the repository to access the separate Ren and Koharu reference pack.
+
 ## Install
 
 From Codex with the skill installer available, use this request.
@@ -98,8 +104,8 @@ python3 "$SKILL/scripts/view_checks.py" score examples/contours.csv \
   --plan output/plan.json
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
   --python "$SKILL/scripts/reference_stage.py" -- \
-  --front examples/front.json --profile examples/profile.json \
-  --out output/stage.blend
+  --front "$PWD/examples/front.json" --profile "$PWD/examples/profile.json" \
+  --out "$PWD/output/stage.blend"
 ```
 
 Expect four held-out contour samples. The point-weighted mean absolute error falls from 3.25 to 1.25 pixels, while frame 4 gets worse. Open `output/stage.blend` to inspect normalized landmarks and orthographic cameras. The examples contain no image plates. Choose fresh output paths for another run.
