@@ -6,13 +6,17 @@ The workflow separates camera and pose errors from anatomy, hair volume, clothin
 
 [Read the skill](skills/blender-character-modeling/SKILL.md) · [Use the Blender and Python tools](skills/blender-character-modeling/references/tools.md)
 
-## Low-poly example · Mèo múa lân
+## Start from an image
 
-| Detailed source | Editable cage | Delivery wireframe | Textured LOW |
-| --- | --- | --- | --- |
-| ![High-poly cat](skills/blender-character-modeling/references/jade-guardian/high-front.jpg) | ![2,750 quads](skills/blender-character-modeling/references/jade-guardian/quads-front.jpg) | ![5,500 triangles](skills/blender-character-modeling/references/jade-guardian/tris-front.jpg) | ![Cat with baked color and normals](skills/blender-character-modeling/references/jade-guardian/low-front.jpg) |
+Attach the design and ask in your own words.
 
-The [optimization guide](skills/blender-character-modeling/references/low-poly-optimization.md) explains how to preserve the source, budget and fit separate parts, keep editable loops and check a bake before export. The [illustrated example](skills/blender-character-modeling/references/jade-guardian.md) includes the original four-view design, artist topology references, annotated corrections, wireframes, atlas previews and counts for all 120 LOW meshes. The example's 5,500 triangles and two 2,048 px maps describe one static asset. Choose targets for your own project.
+```text
+$blender-character-modeling Dựng nhân vật theo ảnh này.
+```
+
+The first pass matches the reference, camera and pose. The next builds a blockout, refines the character and checks the detailed, editable model (HIGH). The skill then finishes the requested surfaces and verifies the saved asset. This request needs no triangle target.
+
+For a full HIGH → LOW build, the order is **1. References → 2. Detailed model → 3. Optimization → 4. Surfacing → 5. Delivery**. Phase 3 applies when the request includes an optimized mesh. A supplied detailed model can satisfy Phase 2 once inspected. Reference images, example meshes and the numbers in this README never select Phase 3 by themselves.
 
 ## Reference pack · Ren and Koharu
 
@@ -43,7 +47,7 @@ else
 fi
 ```
 
-Restart Codex to load the new skill. Attach references or point to local files the session can read. To create or inspect actual Blender assets, give the session access to Blender through a local executable or a Blender integration. The optional background scripts need the executable and its bundled Python environment.
+For an existing installation, compare it with the current `skills/blender-character-modeling` folder and update that copy, preserving local edits. The install command above skips an existing directory. Restart Codex to load the updated skill. Attach references or point to local files the session can read. To create or inspect actual Blender assets, give the session access to Blender through a local executable or a Blender integration. The optional background scripts need the executable and its bundled Python environment.
 
 ## Try it
 
@@ -80,7 +84,7 @@ Check positive-area overlaps per texture set, mirrored islands, seam placement,
 texel density and mip padding. Keep the source unchanged and prioritize the fixes.
 ```
 
-**Optimize a character like the cat example**
+**Optimize an existing detailed character like the cat example**
 
 ```text
 $blender-character-modeling Tối ưu nhân vật trong file Blender theo cách làm mẫu mèo.
@@ -90,6 +94,14 @@ Kiểm tra đường bao, lưới mặt, tay và các khớp. Lưu bản quad v�
 Chia tam giác Fixed trên bản giao, bake Base Color và Normal 2048 × 2048.
 Mở lại file Blender, nhập thử FBX và cho xem wireframe cùng ảnh có texture.
 ```
+
+## Low-poly example · Mèo múa lân
+
+| Detailed source | Editable cage | Delivery wireframe | Textured LOW |
+| --- | --- | --- | --- |
+| ![High-poly cat](skills/blender-character-modeling/references/jade-guardian/high-front.jpg) | ![2,750 quads](skills/blender-character-modeling/references/jade-guardian/quads-front.jpg) | ![5,500 triangles](skills/blender-character-modeling/references/jade-guardian/tris-front.jpg) | ![Cat with baked color and normals](skills/blender-character-modeling/references/jade-guardian/low-front.jpg) |
+
+The [optimization guide](skills/blender-character-modeling/references/low-poly-optimization.md) explains how to preserve the source, budget and fit separate parts, keep editable loops and check a bake before export. The [illustrated example](skills/blender-character-modeling/references/jade-guardian.md) includes the original four-view design, artist topology references, annotated corrections, wireframes, atlas previews and counts for all 120 LOW meshes. The example's 5,500 triangles and two 2,048 px maps describe one static asset. Choose targets for your own project.
 
 ## Run the examples
 
@@ -118,3 +130,11 @@ python3 tests/blender_smoke.py
 ```
 
 The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay renders and source preservation. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+
+Check the starting phase separately in fresh conversations. Supply only the stated input and inspect the first modeling action.
+
+| Input and request | Expected behavior |
+| --- | --- |
+| One image and `$blender-character-modeling Dựng theo ảnh này.` | Inspect the image, fit the pose and block out the new character. Finish the detailed asset without creating a LOW copy. |
+| One image and a request for both HIGH and a 5,500-triangle LOW | Record the target. Build, save and check HIGH before allocating triangles to parts. |
+| An existing detailed model and a request to optimize it | Inspect the actual source and protect it. Plan LOW against that mesh. |

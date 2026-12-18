@@ -1,4 +1,4 @@
 interface:
   display_name: "Blender Character Modeling"
-  short_description: "Build, optimize and validate 3D characters in Blender"
-  default_prompt: "Use $blender-character-modeling to build an editable Blender character from my references and verify the proportions, silhouette, and requested deformation poses."
+  short_description: "Model and check Blender characters from visual references"
+  default_prompt: "Use $blender-character-modeling to study my references, block out the pose and proportions, then build and verify a detailed, editable Blender character."

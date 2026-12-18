@@ -1,6 +1,6 @@
 # Jade Guardian · Mèo múa lân
 
-This static Blender 5.3 character illustrates the [low-poly workflow](low-poly-optimization.md). The cat in the four-view sheet supplies the design and pose. The fish-hood character and the separate hand illustrate topology only. The numbers below are measured results from this example. Adapt budgets and pose requirements to each new character.
+This static Blender 5.3 example documents [Phases 3–5](low-poly-optimization.md) after the detailed cat had been built and checked. For a new character from an image, start with [reference analysis and blockout](../SKILL.md). Use the user's image as the design. The fish-hood character and the separate hand illustrate topology only. The numbers below apply only to this cat.
 
 ## Design and source references
 

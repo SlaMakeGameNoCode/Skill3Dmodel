@@ -1,42 +1,57 @@
 ---
 name: blender-character-modeling
-description: Build, sculpt, optimize or review editable Blender characters from illustrations, turnarounds, turntables or existing meshes. Use for reference matching, anatomy and silhouette corrections, low-poly retopology under a triangle budget, quad loops, UV atlases, high-to-low baking, stylized shading, deformation and export checks.
+description: Build detailed, editable characters in Blender from reference images, turnarounds or video. Start new characters with reference matching, blockout and sculpting. Also use for targeted mesh corrections, anatomy and pose review, requested high-to-low retopology, UVs, baking and export checks.
 ---
 
 # Blender character modeling
 
-Use the requested deliverable to set the scope. Build the actual asset when asked to model. For a review, diagnose and rank findings. For a localized fix, keep the existing design and change only the affected regions. Match the user's language in conversation and keep technical labels unambiguous.
+**When the user says “dựng theo ảnh” or “model this character from the image”, start at Phase 1 and build the detailed character (HIGH) in Phase 2.** The first modeling work is a camera-matched blockout. Finish and check the editable character. Skip Phase 3 unless the user requests optimization, retopology or a LOW deliverable. Complete the relevant surface and delivery work for the requested model. Do not ask for a triangle budget just to start.
 
-## Start with the evidence
+## Choose the starting point
 
-1. Inspect the supplied files and the current Blender scene if relevant. Identify the target character, style reference, geometry reference, intended pose, and requested output. A video of a different character may illustrate rendering style without supplying the target's proportions.
-2. Separate a pose-matched still, an editable sculpt, and a deformable game asset. Resolve requirements that change the build, such as facial animation, finger articulation, engine, LOD budget, or preservation of shape keys. Use a reversible assumption for unspecified details. State it at delivery.
-3. Preserve source files. Work on a versioned copy, new scene, or isolated collection. Save a baseline at the reported camera and pose. Keep the original mesh, UVs, transforms and rig available for comparison. Never reset an occupied live scene to run a helper.
-4. Choose evidence and validation views **before fitting**. Mark each important landmark as observed, measured from a 3D reference, or inferred. Keep the source camera separate from neutral orthographic inspection views. See [Reference fitting](references/reference-fitting.md) for single images, multiview footage, FBX and GLB.
+- **New character from references.** Inspect the supplied images or footage, then match camera, pose and proportions. Even if a final budget or game LOD is requested, record it as a delivery constraint. Defer per-part allocation and LOW construction until the source is ready. If the user explicitly requests direct low-poly modeling without HIGH, fit and check the blockout first, then build to that target without assuming a bake source.
+- **Existing character.** Inspect the actual file and establish its role. For an optimization request, a verified detailed source can satisfy Phase 2. For a review, rank findings. For a local repair, change only the affected region. For UV-only work, preserve geometry and animation.
+- **Resume.** Check saved work for this character and continue at the first unfinished requested step. Treat bundled examples and unrelated scene meshes as references. Honor requested stopping points. A continuous run keeps the checks without adding approval pauses.
 
-## Build and check in passes
+Match the user's language. Build the actual asset when asked to model. Use the five phases below in order for a complete high-to-low build.
 
-| Pass | Action | Check before spending more detail |
-| --- | --- | --- |
-| Camera and pose | Fit the ground plane, center of rotation, perspective, head tilt, shoulder line, rib cage and pelvis with simple masses. | Reproject the blockout. A shared drift across the head, shoulders and feet warrants a camera or pose check. |
-| Proportions | Establish the skull, jaw, neck insertion, clavicles, joints and support foot. Block hair volume and garment shells alongside the body. | Compare landmark heights, widths, negative spaces and cross-sections in front, profile and three-quarter views. Separate scalp from hair and acromion from costume. |
-| Sculpt | Resolve the brow, orbit, cheek, nose, muzzle, lips and jaw-to-neck transition. Check hair overlap and the thumb base early. | Inspect a neutral clay pass, an unlit color pass and the intended outline. Check inner contours as well as the outer silhouette. |
-| Optimization | Map source parts to the intended low-poly pieces. Allocate triangles by silhouette, motion, contact and paint needs. Preserve an editable cage. | Compare matched wireframes and contours, then count the actual triangles after modifiers and export. |
-| Deformation | Prototype the required blinks, head motion, finger flexion and garment clearance. Plan edge flow, retopology and binding around those tests. | Scrub intermediate and extreme poses before committing final UVs or bakes. Look for clipping, volume loss and shading breaks. |
-| Surface | Lay out UV islands by texture set. Budget texel density, pad seams, bake or paint and tune the stylized shader and ink. | Recheck the same views with color, normals and outlines isolated. Inspect seams at the target mip level. |
-| Delivery | Reopen the saved asset. Reimport requested exchange files in a clean scene and compare the same cameras, morphs and poses. | Verify scale, silhouette, materials, texture dependencies, rig, vertex order where required, and evaluated triangle budget per LOD. |
+## Phase 1 — Inspect references and set up
 
-Use [Sculpt and deformation](references/sculpt-and-deformation.md) for anatomy, hair, eyes, hands and retopology. Use [Surfacing and delivery](references/surfacing-and-delivery.md) for UV repair, texture projection, shading and export. Apply the passes relevant to the assignment. A UV-only request should preserve geometry and animation.
+1. **Identify the subject and output.** Distinguish design, style and topology references. A video of another character can demonstrate technique without defining the target proportions. Resolve the pose and whether the user needs a still, an editable model or a deformable asset. Identify what must survive, such as a rig, shape keys or painted UVs. Use reversible assumptions for unspecified details and disclose them at delivery.
+2. **Protect inputs and choose views.** Inspect the relevant Blender scene. Use a versioned file, new scene or isolated collection. Preserve source meshes, transforms, materials, UVs and rig. Save a baseline for revisions. Separate the source camera from neutral inspection views. Identify observed, measured and inferred landmarks before fitting. See [Reference fitting](references/reference-fitting.md).
 
-## Optimize an existing character
+## Phase 2 — Build and check the detailed character
 
-For high-to-low conversion, a triangle target or a game LOD, follow [Low-poly optimization](references/low-poly-optimization.md). Separate the design reference from examples of edge flow. Protect HIGH, work on independent LOW meshes and respect the requested UV policy, review points and method limits. For a quad-based target, build form-following loops and inspect the quads before splitting them. Never substitute edge collapse for requested retopology.
+3. **Block out.** Fit the ground plane, center of rotation, perspective, head tilt, shoulder line, rib cage and pelvis with simple masses. Reproject into the source camera. Shared drift across the head, shoulders and feet warrants a camera or pose check. For a blockout-only task, verify and deliver this stage.
+4. **Refine proportions and sculpt.** Establish skull, jaw, neck, clavicles, joints and support foot alongside hair volume and garment shells. Compare landmark heights, widths and cross-sections. Separate scalp from hair and shoulder from costume. Resolve brows, lids, cheeks, muzzle, nose, mouth, fingers, thumb base and accessories. Follow [Sculpt and deformation](references/sculpt-and-deformation.md). Keep the geometry editable.
+5. **Validate HIGH.** Compare the character to the supplied references in matched views. Inspect front, profile and three-quarter silhouettes, negative spaces, anatomy, face and hands in neutral clay and with available color. Correct visible mismatches. Preserve the detailed mesh in a saved file or collection with comparison views.
 
-Use the [illustrated cat example](references/jade-guardian.md) when the user wants this modeling style or needs concrete examples of face rows, finger webs, ring caps, wireframes and a baked atlas. Its budget and pose belong to that example.
+## Phase 3 — Optimize only when requested
 
-When the user supplies a mesh midway through a build, retain three distinct states if available. Compare the last pre-reference version, the supplied mesh and the revision in matched cameras. Record differences in pose or accessories and attribute changes only where the evidence supports them. Flag missing baselines instead of recreating an imagined earlier result.
+Before a **HIGH → LOW** conversion, identify the actual detailed source for this character by file or collection and check it against the reference or intended pose. If it is missing during a new build, finish Phase 2 first. If the user asked to optimize an existing model and the source is unavailable, request that model. A picture, guide scene or rough blockout alone cannot establish a bake source.
+
+6. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
+7. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
+8. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Save the quad master before splitting faces.
+9. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. Fix clipping, volume loss and shading breaks before final UVs.
+
+## Phase 4 — Surface the requested model
+
+Work on the mesh the user asked to receive. If it needs motion and Phase 3 was skipped, test deformation on that mesh before final UVs.
+
+10. **Normals.** Check smoothing and sharp edges. For LOW, verify any transferred normals against HIGH.
+11. **UVs.** Follow [Surfacing and delivery](references/surfacing-and-delivery.md) for texture sets, seams, texel density, distortion, overlap and mip padding. Respect existing paint and UV requirements.
+12. **Delivery triangles when needed.** Keep the editable master. Apply the requested diagonal convention on the delivery copy and recheck corner UVs and normals.
+13. **Texture and shade.** Paint or set up the requested materials. For high-to-low baking, align verified donor and receiver copies, bake against the final split, check for projection misses before padding and inspect color, normals and outlines separately.
+
+## Phase 5 — Verify and deliver
+
+14. **Review the result.** Compare final views with the design, including any corrected regions. Recheck silhouette, details, seams and required poses.
+15. **Reopen and export.** Reopen the saved asset and reimport requested exchange files into a clean scene. Compare scale, materials, texture dependencies, rig, morphs, vertex order where required and actual triangle counts per requested LOD.
 
 ## Diagnose a revision
+
+When the user supplies a mesh midway through a build, retain three distinct states if available. Compare the last pre-reference version, the supplied mesh and the revision in matched cameras. Record differences in pose or accessories and attribute changes only where the evidence supports them. Flag missing baselines instead of recreating an imagined earlier result.
 
 Reproduce the exact problem pose, crop and lens first. Lock unaffected landmarks. Test the smallest plausible correction on a duplicate or shape key. Compare the original angle, the opposite side, a previously correct view and a withheld view when available. If the fix damages another angle, revisit the underlying volume or pose. Keep an untouched evaluation view when iterating against validation images.
 
