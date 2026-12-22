@@ -31,7 +31,7 @@ For a same-mesh base color transfer, select the old layer explicitly with a UV M
 ## Stylized rendering
 
 - Decide which features need parallax, silhouette change, independent motion or contact. Give those features geometry or a suitable deformation mechanism. Paint flat ornamentation where acceptable.
-- Cel-shaded art draws cloth folds, blush and hair shine as flat color. Let geometry carry the outline and large forms. Project those colors from the reference views onto the UVs, weighting each view by how squarely it faces the surface.
+- Cel-shaded art draws cloth folds, blush and hair shine as flat color. Let geometry carry the outline and large forms. [Project the reference colors](tools.md#project-the-reference-colors) onto the UVs with `project_colors.py`, which weights each view by how squarely it faces the surface and marks the areas that no view shows.
 - Check diffuse color, normal orientation, hard edges, tangent basis, toon ramps, hair highlights and specular masks independently. Check the face shadow during a head turn. Explicitly describe baked-in lighting or unlit emission when used.
 - Inspect outline width at full body and close range. Fade internal ink near the eye socket, sharp creases and tight overlaps as needed. After changing the frame, check whether a driver has restored a hidden outline modifier. Verify backface culling and transparent hair cards in the target renderer. A Blender outline shader may require a separate runtime implementation.
 

@@ -33,15 +33,36 @@ Keep a low-resolution, editable blockout while camera and proportion judgments a
 
 ## Close and join a quad cage
 
-These layouts keep poles few and place them on calm surfaces. Finish with the [edge flow audit](tools.md#audit-edge-flow).
+The two layouts that most often look right in a count and wrong in a picture are a **fan that closes an end on one point** and a **latitude-longitude sphere**. The layouts below replace both, keep poles few and put them on calm surfaces. `build_parts.py` builds its parts this way. Read the wireframe against this table, and use it for cages made by hand.
 
-- **Face.** Draw closed rings around each eye and the lips first, then fill outward to the brow, cheek and jaw. Close the rows of each region around that region so none of them run on to the back of the head. Move leftover poles to the forehead, temple and cheek.
-- **Open ring such as a crown, sole or cuff.** Add one padding ring inside it, then fill with a grid. Put the grid corners where the ring bends most and relax the interior until spacing is even. This leaves four 3-edge poles.
-- **Round form such as a hair bun or bead.** Project a subdivided cube onto it. This leaves eight 3-edge poles and no pinched end.
-- **Pointed tip such as a hair lock or ribbon end.** Let three quad blocks meet at one 3-edge pole near the tip.
-- **Form growing from a surface such as an ear or thumb.** Remove a patch bounded by existing loops. Give both rings the same vertex count, match vertices by direction from the shared center, then bridge with at least one ring between them.
-- **Slit such as a mouth or closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
+| Place | Loops | Poles |
+| --- | --- | --- |
+| Eye | At least 4 closed rings along the lid line, about 28 points, 14 on each lid | Push them out to temple, cheek and the side of the nose |
+| Mouth | A real slit with a pocket behind it, 5 closed rings, round corners | Beside the nostril and on the chin |
+| Jaw | One row along the jawline from the chin to the ear | None on the edge itself |
+| Ear | One shell with the head. A root ring of about 28 points, 2 rings between it and the cheek, a grid inside the shell | In front of and behind the ear |
+| Crown, sole, bun end | One padding ring, then a square grid with its corners where the rim bends most | Four 3-edge poles |
+| Finger, thumb | Rings round each digit, at least one row in the web, a common ring at the wrist | In the palm and between the knuckles |
+| Shoulder, armhole, hole in a shell | 2 or more rings around the opening | On the corners of the surrounding block |
+| Elbow, knee | 4 evenly spaced rows centered on the joint, square to the limb | None within the bend |
+| Hem, neckline, cuff, border of a cap | One row lies on the border itself, with even steps along it | None on the border |
+| Lock of hair, ribbon end | Long edges from root to tip. Narrow the strip to a few quads, then cap it | One 3-edge pole near a pointed tip |
+| Bead, button, bun | A cube projected onto the round form | Eight 3-edge poles |
+
+- **Light mesh.** Keep at least 3 closed rings round each eye, 3 round the mouth and 2 at the ear root. The build command refuses fewer.
+- **Growing one form from another.** Remove a patch bounded by existing loops. Give both rings the same vertex count, match vertices by direction from the shared center, then bridge with at least one ring between them.
+- **Slit such as a closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
 - **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
+
+A group of parts is ready for the next one when all of this holds.
+
+1. Every face has four sides, no corner is under 20 or over 160 degrees and no quad is longer than 12:1, apart from thin strips you named. The [edge flow audit](tools.md#audit-edge-flow) measures this.
+2. Poles inside the surface have 3 or 5 edges and stay clear of lid lines, lips and folds.
+3. No face cuts through another one of the same shell and no shell is inside out.
+4. You opened the wireframe from at least three sides and can say in words what the loops follow at each eye, mouth, ear, joint and border.
+5. A cage rebuilt under a matched shape still covers the old outline, with 99% of it within 1.5 pixels.
+
+Check again on the file you deliver. If the character will blink, speak or bend, close the lids, open the mouth and flex the joint once before going on.
 
 ## Retopology and pose testing
 

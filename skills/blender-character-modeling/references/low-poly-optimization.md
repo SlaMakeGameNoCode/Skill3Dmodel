@@ -1,10 +1,10 @@
 # Low-poly character optimization
 
-Use this guide for a requested conversion of a verified detailed character. If the task starts with images or footage, follow [Phases 1 and 2](../SKILL.md) first. Return here only for the requested LOW work. A final triangle target can be recorded during setup without starting retopology.
+Use this guide for a requested conversion of a verified detailed character. If the task starts with images or footage, follow [Phases 1 to 3](../SKILL.md) first. Return here only for the requested LOW work. A final triangle target can be recorded during setup without starting retopology.
 
 For the quad-based style, keep separate fitted parts, build an editable quad master and split the faces on a delivery copy. For an existing rig, morph set or painted mesh, establish which data must survive before changing connectivity. Follow the user's current constraints.
 
-## Phase 3 — Preserve HIGH and assign the budget
+## Phase 4 — Preserve HIGH and assign the budget
 
 - Record the target LOD, triangle cap or approximate target, viewing distance, poses, export format, atlas size, UV policy and checkpoints. Keep a style example separate from the subject. A triangulated wireframe with long coherent rows often comes from a quad cage. Check the rows underneath the diagonals.
 - Save the original, a versioned working file and matched reference views. In the working file identify HIGH and LOW. Use separate object and mesh data. Duplicate materials before changing shader nodes. Preserve the source transforms, parents, modifiers, UVs, rig, keys and materials. Hide HIGH for ordinary LOW review. Verify the original file hash and, where practical, source mesh signatures on reopen.
@@ -13,6 +13,18 @@ For the quad-based style, keep separate fitted parts, build an editable quad mas
 - Paint flat markings, highlights, mouth lines, cloth motifs and tiny relief that can be conveyed by color or normal maps. Keep geometry where it changes the outline, parallax, contact or animation. Budget painted details at zero additional triangles and verify that their receiver has enough texture space.
 
 Present this breakdown first when requested. At a required approval point, stop at the requested stage. If the user authorizes a continuous pass, keep the intermediate files and checks. Honor a specified retry limit across tool errors and invalid output. Log the part, settings, exact error and retained file. Never switch to a forbidden method after a failed step.
+
+### Derive LOW from the same parts
+
+A character built with [Build the parts](build-parts.md) gets its LOW from the same file. Put fewer `around`, `rings`, `segments` or `divisions` or a wider `spacing` into the `low` object of each part, set `"low": false` where a texture takes over, and build with `--level both --final`. The script places the rows of an unsmoothed part where its outline bends, checks both versions against the drawing and gives them one UV layout. The light version may miss an outline by twice the limit.
+
+### Bend before you bake
+
+A limb that bends needs its rows spread over the zone where the skin weights change, not gathered at the joint.
+
+- Use four evenly spaced rows centered on the joint. Together they cover about 0.8 of the zone in which the weights blend, or roughly twice the radius of the limb. In `parts.json` this is `"joints": [[position, zone, 4]]`.
+- [Compare both versions while they bend](tools.md#compare-both-versions-in-motion). On one tested character this spacing cut the gap between LOW and HIGH at the elbow from 22 to 8 mm and at the knee from 42 to 17 mm, at the same triangle count.
+- Build a lining, sleeve or stocking that lies close under a garment from the garment's own vertices, moved inward by a few millimeters, with the same rows, the same diagonals and the same skin weights. Separate rows let the inner layer poke through as soon as the limb bends.
 
 ### Fit the quad cage to the form
 
@@ -34,7 +46,7 @@ Use an unbound working copy to apply transforms and clean each part. Inspect sca
 
 Save the untriangulated cage. Show front, back, side and close-up wireframes beside HIGH using the same cameras, plus the style reference when supplied. Include the face, both hands and any corrected regions. Report actual quads and equivalent tris per part. A useful silhouette measure is the intersection of aligned binary masks divided by their union. Pair it with local contour errors and visual inspection of gaps, fingertips and ornament tips. A global score can hide a lost feature.
 
-## Phase 4 — Preserve loops through UVs and baking
+## Phase 5 — Preserve loops through UVs and baking
 
 1. **Normals.** Shade Smooth on the intended surfaces. Transfer custom corner normals from the matching HIGH with interpolated nearest-face mapping or use Weighted Normal with Keep Sharp and deliberate angle splits. Inspect for projection from neighboring shells, reversed normals and dark creases. Check normals again after triangulating.
 2. **UVs.** For a fresh atlas, unwrap LOW independently. Mark seams on hidden edges, unwrap long strips along their length, keep the face front continuous and separate the palm from the back along a low-visibility edge. Split islands for distortion or paint access. Compare island count to the number of parts. Inspect a checker, density, stretch, positive-area overlap, flipped or collapsed triangles, tile bounds and mip bleed. Set gaps in pixels at the final resolution with room for dilation from both sides. If the user requires existing UVs, preserve and verify the original corner coordinates instead.
@@ -43,7 +55,7 @@ Save the untriangulated cage. Show front, back, side and close-up wireframes bes
 5. **Bake.** In Cycles select the matching HIGH sources and make LOW active. Use Selected to Active and the intended render UV. Use a separate target Image Texture node active in every participating LOW material. Route the copied HIGH base color through Emission for an unlit Emit pass. Bake tangent-space normals with the target engine's channel convention. Save base color in sRGB and normals as Non-Color data. Keep raw passes separate, protect earlier batches from clearing and use fresh paths. For a similarly scaled mascot, 1–2% of height can start a cage test. Tune individual areas, especially thin walls, hands and eye rims.
 6. **Detect misses before padding.** Measure the UV footprint against an undilated projection hit mask. Use an explicit hit channel or bake white emission onto black with the same pairs, cage and zero margin. Dark paint and neutral normals are valid surface data. If nearly empty, check transforms, visibility, source selection, active target image and UV first. For local gaps, inspect inner shells and mismatched source splits, adjust the cage or projection for the affected receiver and replace only verified misses. Recheck coverage before dilation. Inspect color, normals and combined shading separately under moving light. Full coverage can still contain wrong-source hits.
 
-## Phase 5 — Verify and deliver
+## Phase 6 — Verify and deliver
 
 Save the editable and applied versions when requested. Reopen the saved asset. Pack the images or use tested relative paths. Export only the intended LOW set with required custom normals, tangents and rig data. Reimport into an empty scene with no access to unrelated textures. Verify triangle counts, dimensions, pose, material bindings, image resolution, color spaces and UVs by matching face corners even if vertex order changed. Check front, back, armpits, under the brim, fingers and the prop grip. Document remaining contacts, untested motion and any format differences.
 

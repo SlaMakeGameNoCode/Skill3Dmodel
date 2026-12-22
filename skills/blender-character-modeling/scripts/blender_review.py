@@ -38,6 +38,7 @@ def parse_args():
     p.add_argument("--target-tris", type=int, help="Compare viewport triangles to a budget, implies --low-poly")
     p.add_argument("--bake-mask", type=Path, help="Undilated white-hit mask for --uv-domain, one tile")
     p.add_argument("--edge-flow", action="store_true", help="Report poles and quad shape on the base cage")
+    p.add_argument("--soundness", action="store_true", help="Report faces that cross and shells that face inward")
     p.add_argument("--clay", action="store_true", help="Render seven orthographic views")
     p.add_argument("--wire", action="store_true", help="Draw mesh edges on the --clay views")
     p.add_argument("--size", type=int, default=512, help="Square render size in pixels")
@@ -245,25 +246,25 @@ def framing(bounds, path):
     }
 
 
-def line_material():
-    ink = bpy.data.materials.new("Edge lines")
+def flat_material(name, color):
+    ink = bpy.data.materials.new(name)
     if ink.node_tree is None:
         ink.use_nodes = True
     tree = ink.node_tree
     tree.nodes.clear()
     flat = tree.nodes.new("ShaderNodeEmission")
-    flat.inputs["Color"].default_value = (0.01, 0.015, 0.04, 1)
+    flat.inputs["Color"].default_value = (*color, 1)
     tree.links.new(flat.outputs[0], tree.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
     return ink
 
 
-def clay_views(snapshots, args, frame):
+def clay_views(snapshots, args, frame, views=None, frames=None, marks=None):
     """Render detached mesh snapshots. The input scene, lights and shaders stay separate."""
     scene = bpy.data.scenes.new("Clay review")
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 8
-    scene.cycles.use_denoising = True
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = False
     scene.cycles.max_bounces = 1
     scene.render.film_transparent = True
     scene.render.resolution_percentage = 100
@@ -275,41 +276,52 @@ def clay_views(snapshots, args, frame):
     clay = bpy.data.materials.new("Neutral clay")
     clay.diffuse_color = (0.58, 0.60, 0.63, 1)
     clay.roughness = 0.85
-    ink = line_material() if args.wire else None
+    ink = flat_material("Edge lines", (0.01, 0.015, 0.04)) if args.wire else None
+    fault = flat_material("Marked faces", (0.9, 0.05, 0.05)) if marks else None
+    wires = []
 
     def link(data):
         obj = bpy.data.objects.new(data.name, data)
         scene.collection.objects.link(obj)
         return obj
 
-    for mesh, matrix in snapshots:
+    for number, (mesh, matrix) in enumerate(snapshots):
         mesh.materials.clear()
         mesh.materials.append(clay)
-        mesh.polygons.foreach_set("material_index", np.zeros(len(mesh.polygons), dtype=np.int32))
+        chosen = np.zeros(len(mesh.polygons), dtype=np.int32)
+        if marks:
+            mesh.materials.append(fault)
+            chosen[marks[number]] = 1
+        mesh.polygons.foreach_set("material_index", chosen)
         mesh.transform(matrix)
         link(mesh)
         if args.wire:
             lines = mesh.copy()
-            lines.materials[0] = ink
+            for slot in range(len(lines.materials)):
+                lines.materials[slot] = ink
             wire = link(lines).modifiers.new("Edge lines", "WIREFRAME")
-            wire.thickness = frame["ortho_scale"] / args.size * 1.5
             wire.offset = 0
             wire.use_even_offset = False
+            wires.append(wire)
     camera = bpy.data.cameras.new("Orthographic")
     scene.camera = link(camera)
     camera.type = "ORTHO"
-    camera.ortho_scale = scale = frame["ortho_scale"]
-    camera.clip_start = max(1e-6, scale * 0.001)
-    camera.clip_end = scale * 8
+    reach = frame["ortho_scale"]
+    camera.clip_start = max(1e-6, reach * 0.001)
+    camera.clip_end = reach * 8
     sun = bpy.data.lights.new("Key", "SUN")
     sun.energy = 3.0
     sun.angle = math.radians(18)
     key = link(sun)
     outputs = []
-    for name, direction in VIEWS.items():
+    for name, direction in (views or VIEWS).items():
         normal = Vector(direction).normalized()
         orientation = (-normal).to_track_quat("-Z", "Y")
-        scene.camera.location = Vector(frame["center"]) + normal * (scale * 3)
+        near = (frames or {}).get(name, frame)
+        camera.ortho_scale = near["ortho_scale"]
+        for wire in wires:
+            wire.thickness = near["ortho_scale"] / args.size * 1.5
+        scene.camera.location = Vector(near["center"]) + normal * (reach * 3)
         scene.camera.rotation_euler = orientation.to_euler()
         light_position = orientation @ Vector((-0.55, 0.85, 1.0))
         key.rotation_euler = (-light_position).to_track_quat("-Z", "Y").to_euler()
@@ -323,17 +335,19 @@ def clay_views(snapshots, args, frame):
 
 def main():
     args = parse_args()
-    if args.uv_domain or args.low_poly or args.edge_flow:
+    if args.uv_domain or args.low_poly or args.edge_flow or args.soundness:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
     if args.low_poly:
         import low_poly
     if args.edge_flow:
         import edge_flow
+    if args.soundness:
+        import soundness
     scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
     selected, skipped = select_objects(scene, args)
     suppressed = suppress_modifiers(selected, args.exclude_modifier) if args.exclude_modifier else None
     deps = bpy.context.evaluated_depsgraph_get()
-    rows, snapshots, included = [], [], []
+    rows, snapshots, included, shapes = [], [], [], []
     for obj in selected:
         ev = obj.evaluated_get(deps)
         row = audit(obj, ev)
@@ -344,6 +358,8 @@ def main():
             row["low_poly"] = low_poly.inspect(obj.data, ev.data)
         if args.edge_flow:
             row["edge_flow"] = edge_flow.inspect(obj.data, np.array(obj.matrix_world, dtype=np.float64), array)
+        if args.soundness:
+            shapes.append(soundness.geometry(ev, array))
         rows.append(row)
         included.append(obj)
         if args.clay:
@@ -352,6 +368,9 @@ def main():
             )
     if not rows:
         raise ValueError("No visible mesh faces in the requested scope")
+    if args.soundness:
+        for row, found in zip(rows, soundness.inspect(shapes)):
+            row["soundness"] = found
     boxes = np.asarray([row["world_bounds"] for row in rows])
     bounds = np.stack((boxes[:, 0].min(axis=0), boxes[:, 1].max(axis=0)))
     frame = framing(bounds, args.framing)
@@ -375,6 +394,8 @@ def main():
     totals["different_modifier_settings"] = sum(bool(r["different_render_settings"]) for r in rows)
     if args.edge_flow:
         totals |= edge_flow.summarize(rows)
+    if args.soundness:
+        totals |= soundness.summarize(rows)
     report = {
         "source": Path(bpy.data.filepath).name,
         "scene": scene.name,
@@ -400,7 +421,8 @@ def main():
     if args.low_poly:
         report["low_poly"] = low_poly.summarize(rows, args.target_tris)
         report["limits"].append(
-            "BMesh manifold checks include open edges. Self-intersections and contacts are unchecked."
+            "BMesh manifold checks include open edges."
+            + ("" if args.soundness else " Self-intersections and contacts are unchecked.")
         )
     if args.uv_domain:
         from uv_overlap import check_domain

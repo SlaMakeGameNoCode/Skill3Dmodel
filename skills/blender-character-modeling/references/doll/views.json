@@ -1,0 +1,15 @@
+[
+ {
+  "name": "front",
+  "view": "front",
+  "image": "front.png",
+  "sheet": {"axis_x": 210, "top_y": 30.0, "ground_y": 590, "landmarks": {"Chin": [210.0, 198.0], "Belt": [210.0, 303.28], "Hem": [210.0, 433.2]}}
+ },
+ {
+  "name": "side",
+  "view": "side_pos_x",
+  "image": "side.png",
+  "sheet": {"axis_x": 210, "top_y": 30.0, "ground_y": 590, "landmarks": {"Chin": [160.72, 198.0], "Belt": [182.0, 303.28], "Hem": [148.4, 433.2]}}
+ },
+ {"name": "back", "view": "back", "image": "back.png", "sheet": {"axis_x": 210, "top_y": 30.0, "ground_y": 590, "landmarks": {}}, "check_only": true}
+]

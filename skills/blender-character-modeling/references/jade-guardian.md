@@ -1,6 +1,6 @@
 # Jade Guardian · Mèo múa lân
 
-This static Blender 5.3 example documents [Phases 3–5](low-poly-optimization.md) after the detailed cat had been built and checked. For a new character from an image, start with [reference analysis and blockout](../SKILL.md). Use the user's image as the design. The fish-hood character and the separate hand illustrate topology only. The numbers below apply only to this cat.
+This static Blender 5.3 example documents [Phases 4–6](low-poly-optimization.md) after the detailed cat had been built and checked. For a new character from an image, start with [the study and the outlines](../SKILL.md). Use the user's image as the design. The fish-hood character and the separate hand illustrate topology only. The numbers below apply only to this cat.
 
 ## Design and source references
 

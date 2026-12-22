@@ -2,6 +2,8 @@
 
 Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell and a `blender` executable.
 
+For a sheet with front and side views start with [Study and outline a sheet](outline.md) and [Build the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py` and `build_parts.py`. The tools below measure, compare and review whatever the model was built with.
+
 ## Build an orthographic guide scene
 
 Use `reference_stage.py` for near-orthographic art. Match perspective and pose separately for a posed illustration. Record pixel coordinates from the top left with Y positive downward. Use consistent anatomical or silhouette endpoints for normalization across views.
@@ -40,6 +42,21 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
 - Named axes mark observed positions and spheres mark inferred ones. The Text Editor contains `Reference measurements.json` with normalized coordinates, horizontal spans and profile-minus-front height residuals for matching names. Spans only measure the horizontal component. Reuse a label across views only for the same feature.
 - The JSON records the initial stage. Moving guides does not recompute it. Change the source coordinates and regenerate a new version for repeatable measurements.
 
+## Measure a sheet
+
+`measure_sheet.py` reads positions and colors off one view as numbers. Point it at a study, or pass the single-view options `--sheet`, `--image`, `--crop`, `--view` and `--height` described [below](#compare-the-outline-with-a-reference-view).
+
+```bash
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
+  --python "$SKILL/scripts/measure_sheet.py" -- \
+  --study study --view front --rows 180:300:4 --split 0.12 --out rows-head
+```
+
+- Give one of `--rows FIRST:LAST:STEP` and `--columns FIRST:LAST:STEP` in image pixels, `--along X0 Y0 X1 Y1 STEP` for cuts square to a slanted limb, or `--grid STEP` for the enlarged view under a grid of Blender units.
+- Each line prints its runs as `low high color`, in Blender units. Without `--split` a run ends at the background. With it a run also ends where the color changes by that much, so hair, skin and cloth separate. 0.12 suits flat colors.
+- `--trace NAME AT` follows one run from pixel `AT` of the first line through all of them. Its table of `[z, low, high]` rows can go straight into a loft. `check` lists the places where the run jumps.
+- Look at `lines.png` before using the numbers.
+
 ## Compare the outline with a reference view
 
 `silhouette_check.py` renders one orthographic side of the model into the pixel grid of the reference and compares the two outlines. It reads the same JSON as the guide scene. When a turnaround sheet holds several figures, write one JSON per figure with its own `axis_x` and isolate the figure with `--crop`.
@@ -50,6 +67,8 @@ blender --background --factory-startup --disable-autoexec character.blend \
   --sheet front.json --image turnaround.png --crop 0 40 726 1056 \
   --view front --height 1.6 --collection Character --out outline-front
 ```
+
+After `study_sheet.py`, replace `--sheet`, `--image`, `--crop` and `--height` with `--study study`.
 
 - `--height` is the distance from `ground_y` to `top_y` in Blender units. It is 1 for a model built on the guide scene. The character stands at Z 0 with `axis_x` on the world origin.
 - `--view` names the side the camera looks from: `front`, `back`, `side_pos_x` or `side_neg_x`. A profile with the nose pointing to screen left is `side_pos_x`.
@@ -114,6 +133,7 @@ blender --background --factory-startup --disable-autoexec after.blend \
 - Counts distinguish base vertices, polygons and triangles from evaluated geometry at the requested frame. The dependency graph uses viewport modifier settings. Inspect render-only modifiers, subdivision levels, instances, curves, hair systems and exporter triangulation separately. Boundary edges may be intentional openings. Shape key values summarize the current state.
 - If an outline comes from a modifier, try `--exclude-modifier '^Ink'` on a diagnostic run. The script sets the frame first, temporarily mutes matching viewport visibility drivers and verifies the evaluated flags. Inspect `suppressed` and compare triangle counts. The source file stays unchanged. For a separate outline object, use `--exclude` instead.
 - `--clay` produces seven square transparent PNGs with Cycles on CPU. Cameras look from negative Y, positive X with negative Y, positive X, positive Y, negative X, negative X with positive Y, and from above. Lighting turns with the camera. Inspect `framing.possible_crop` when reusing a report. Choose equivalent scene units, object transforms and pose. The tool does not register assets.
+- `--soundness` reports `crossing_pairs`, faces of one connected shell that cut through each other, and `inside_out_shells`, whose faces look inward. Mute an inverted-hull outline with `--exclude-modifier` first, because it is an inside-out shell on purpose. `build_parts.py` names that modifier `Outline`.
 - Clay uses opaque copies of evaluated meshes. It ignores shaders, alpha cards and shader displacement. Separate accessories, outline geometry and solids before diagnosing anatomy. Also render the matched source camera in the intended material setup.
 
 ### UV overlap within one texture set
@@ -132,7 +152,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ## Audit edge flow
 
-A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe.
+A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run this after every group of parts, before color and before the next group. `build_parts.py` does so by itself and stops on a fault.
 
 ```bash
 blender --background --factory-startup --disable-autoexec character.blend \
@@ -142,6 +162,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 ```
 
 - `--edge-flow` measures the base cage of each object. `skewed_quads` have a corner under 20 or over 160 degrees. `stretched_quads` are longer than 12:1. `crowded_quads` have under a tenth of the object's median area, and `crowded_area_percent` is the surface they cover. `poles` counts vertices inside the surface by edge number, leaving out the regular four. `high_poles` have six or more edges. `examples` lists the worst twelve of each with an index and a world position. Totals carry the prefix `flow_`.
+- `openings` lists each open edge with its point count and the number of closed `rings` around it. An eye or a mouth needs at least 3, an ear or an armhole 2.
 - `--wire` draws the evaluated edges on the clay views. Mute the Subdivision modifier by name to see the cage itself. Run the whole character once, then the head, hands and feet alone with `--include`.
 
 ![Two cages of the same head](edge-flow.jpg)
@@ -150,7 +171,7 @@ Both heads are all quads and share one silhouette. On the left, rows bunch into 
 
 A cage passes when all of these hold.
 
-- `other_faces` and `skewed_quads` are 0.
+- `other_faces`, `skewed_quads` and, with `--soundness`, `crossing_pairs` and `inside_out_shells` are 0.
 - Every `high_poles` example sits at a notch in an open or folded edge, or where another part always covers it.
 - Every `stretched_quads` example lies on a strip that stays straight, such as trim, a hair lock or the rim of a slit.
 - Every `crowded_quads` example lies on a feature that is itself small, such as an eyelid or a knot. Rows piling up on a smooth form, such as the end of a hair bun, need fewer loops there.
@@ -174,6 +195,39 @@ mesh.update()
 - `orb(segments, bands)` has unit radius, two poles and `bands - 1` perimeter rings. It gives `segments × (bands - 1)` quads. With 12 × 6 the cost is 120 triangles. With 12 × 8 it is 168. Fit the mesh and inspect the result before committing it.
 - `shell(rings, poles=(start, end))` joins profiles sampled at corresponding indices, then caps the ends. Each ring contains the same even number of XYZ positions ordered counterclockwise when viewed from the end toward the start. Supply distinct pole points slightly beyond the end rings. Each pair of polar sectors forms a quad. Fixed triangulation splits corners 0 and 2 to restore spokes. Use `shell(rings)` for open ends or `shell(rings, cyclic=True)` for a belt or trim. Omit repeated closure points and the duplicate closing ring.
 - The functions connect the supplied samples. The caller controls section frames, twist, surface fitting and material assignment. Inspect concavity, winding, intersections and the actual fixed diagonals. Neither helper modifies an existing object or performs projection.
+
+## Compare both versions in motion
+
+`bend_check.py` bends a light mesh and its detailed source together and measures the gap between the two surfaces. Run it before UVs, when changing the rows is still cheap.
+
+```bash
+blender --background --factory-startup --disable-autoexec character.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/bend_check.py" -- \
+  --high HIGH --low LOW --joints joints.json --exclude-modifier '^Outline$' --out bend-check
+```
+
+```json
+[{"name": "Elbow", "from": [0.2, 0, 1.4], "at": [0.45, 0.01, 1.4], "to": [0.68, 0, 1.4], "axis": [0, 0, 1], "degrees": 90, "parts": ["Arm.L"]}]
+```
+
+- `from`, `at` and `to` are the joint before, the bending joint and the joint after it. `axis` is the hinge and `zone` the length over which the skin weights change. `parts` limits the test to those objects, without a leading `LOW `.
+- `straight`, `half` and `full` give the largest gap in Blender units before, midway and at the full angle. A gap that grows with the angle comes from the rows. `rings_now` shows where they sit, `rings_advised` the offsets from the joint that keep the shape best for 3, 4 and 5 rows.
+- For an animated character pass `--frames FIRST:LAST:STEP` instead of `--joints`. Inspect the worst frames in the report.
+
+## Project the reference colors
+
+`project_colors.py` paints the orthographic reference views onto the UVs of the finished model, one texture per material. Each texel takes its color from the views that face it, away from drawn outlines and from parts in front.
+
+```bash
+blender --background --factory-startup --disable-autoexec character.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/project_colors.py" -- \
+  --views views.json --height 1.6 --collection HIGH --include '^(Coat|Boot)' \
+  --size 2048 --out painted --save character-painted.blend
+```
+
+- It reads the `views.json` of the study. A copy made for this purpose may add `weight`, `include` and `exclude` (object name patterns), `inset` (pixels to stay away from the outer contour) and `clearance` (pixels to stay away from a part in front) to a view.
+- `--keep-color '#1c2030'` accepts only pixels near that color and keeps ink, skin or a neighbor's color out of a plain garment. `--mirror` fills a hidden area from the other half of the body.
+- `<material>-seen.png` is white where a view supplied the color. The rest was filled in from its surroundings, so paint it by hand or give it a plain color. `compare-<view>.png` shows sheet and model side by side.
 
 ## Review a triangle budget
 
