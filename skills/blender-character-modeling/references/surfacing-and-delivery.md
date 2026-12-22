@@ -31,6 +31,7 @@ For a same-mesh base color transfer, select the old layer explicitly with a UV M
 ## Stylized rendering
 
 - Decide which features need parallax, silhouette change, independent motion or contact. Give those features geometry or a suitable deformation mechanism. Paint flat ornamentation where acceptable.
+- Cel-shaded art draws cloth folds, blush and hair shine as flat color. Let geometry carry the outline and large forms. Project those colors from the reference views onto the UVs, weighting each view by how squarely it faces the surface.
 - Check diffuse color, normal orientation, hard edges, tangent basis, toon ramps, hair highlights and specular masks independently. Check the face shadow during a head turn. Explicitly describe baked-in lighting or unlit emission when used.
 - Inspect outline width at full body and close range. Fade internal ink near the eye socket, sharp creases and tight overlaps as needed. After changing the frame, check whether a driver has restored a hidden outline modifier. Verify backface culling and transparent hair cards in the target renderer. A Blender outline shader may require a separate runtime implementation.
 
@@ -39,6 +40,6 @@ For a same-mesh base color transfer, select the old layer explicitly with a UV M
 Match the requested target. For a game asset, budget evaluated triangles, materials, texture memory, bones, influences and blend shapes per LOD. Preserve silhouette-critical edges, eyelids, finger webs, UV seams, custom normals, skin weights and supported morphs when reducing geometry. Reproject or rebuild affected attributes and verify the simplified mesh. A dense sculpt is a useful authoring source.
 
 - Open the saved Blender file in a clean process. Verify scale, axes, visible collections, intended camera, packed or relative texture links, missing images and control defaults.
-- If exporting, test the actual GLB, glTF or FBX in a fresh scene or target runtime. Recheck bounds, root/pivot, material assignment, alpha, normal maps, pose sampling, bone hierarchy, morph names and slider extremes. Keep the source scene intact. Test each requested LOD.
+- If exporting, test the actual GLB, glTF or FBX in a fresh scene or target runtime. Recheck bounds, root/pivot, material assignment, alpha, normal maps, pose sampling, bone hierarchy, morph names and slider extremes. Keep the source scene intact. Test each requested LOD. With default settings Blender's FBX exporter applies modifiers and its glTF exporter does not, so one file can ship at two triangle counts. Choose the setting on purpose and count triangles after reimport.
 - For an isolated correction, show the same source view before and after. A small review set can include front, side, three-quarter and the failing pose. Respect requests for white backgrounds, separate files or no labels.
 - State the deliverable's purpose, edited regions, preserved regions, remaining inferred surfaces and any untested behavior. A grouped finger morph does not imply a full-body armature. Distinguish the number of base polygons from evaluated or exported triangles.

@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = ROOT / "skills" / "blender-character-modeling"
 SCRIPTS = Path(os.environ.get("SKILL_DIR", DEFAULT)).resolve() / "scripts"
 FIXTURE = ROOT / "tests" / "blender_fixture.py"
+BODY = ROOT / "tests" / "blender_body.py"
+OUTLINE = ROOT / "tests" / "blender_outline.py"
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
+WEIGHTS = os.environ.get("GNM_BODY_WEIGHTS")
 
 
 def blender(script, *args, scene=None, fail=False):
@@ -89,7 +92,7 @@ def test(root):
         scene=source,
     )
     report = json.loads((review / "report.json").read_text(encoding="utf-8"))
-    assert len(report["clay_views"]) == 5
+    assert len(report["clay_views"]) == 7
     assert sorted(report["clay_views"]) == sorted(p.name for p in review.glob("*.png"))
     assert not report["framing"]["possible_crop"]
     assert [row["name"] for row in report["objects"]] == ["Cage", "Panel", "Stack"]
@@ -152,12 +155,80 @@ def test(root):
     blender(
         review_script, *scope, "--out", root / "empty", "--include", "^Missing$", scene=source, fail=True
     )
+    blender(review_script, *scope, "--out", rejected, "--wire", scene=source, fail=True)
+    assert not rejected.exists()
+    wired = root / "wired"
+    options = ["--include", "^Cage$", "--edge-flow", "--clay", "--wire"]
+    blender(review_script, *scope, "--frame", "1", "--out", wired, *options, "--size", "96", scene=source)
+    flow = json.loads((wired / "report.json").read_text(encoding="utf-8"))
+    assert flow["totals"]["flow_quads"] == 6 and flow["totals"]["flow_skewed_quads"] == 0
+    assert flow["objects"][0]["edge_flow"]["poles"] == {"3": 8}
     assert digest(source) == original
     blender(FIXTURE, "verify", root, SCRIPTS, scene=stage)
+    test_outline(root)
+    test_body(root)
     print(
         f"Blender {report['blender_version']} passed stage, mesh, UV, bake mask, quad loop, "
-        "clay and source integrity checks."
+        "edge flow, clay, silhouette, parametric body and source integrity checks."
     )
+
+
+def test_outline(root):
+    blender(OUTLINE, root)
+    scene = root / "outline.blend"
+    original = digest(scene)
+
+    def compare(name, *options, view="front", image=None, fail=False):
+        out = root / ("outline-" + name)
+        request = ["--sheet", root / "outline.json", "--image", root / f"{image or name}.png", "--view", view]
+        request += ["--height", "2", "--exclude", "^Stray$", "--out", out, *options]
+        blender(SCRIPTS / "silhouette_check.py", *request, scene=scene, fail=fail)
+        return None if fail else json.loads((out / "report.json").read_text(encoding="utf-8"))
+
+    for name, options in (
+        ("plain", []),
+        ("clear", []),
+        ("drawn", ["--mask"]),
+        ("ruled", ["--guide-rows", "120:123", "--ignore", "165", "265", "200", "300"]),
+    ):
+        exact = compare(name, *options)
+        assert exact["overlap"] == 1 and not exact["worst"], name
+        assert exact["best_fit"]["shift_px"] == [0, 0] and exact["best_fit"]["scale"] == 1, name
+        assert exact["bounds_px"]["reference"] == [60, 40, 150, 240], name
+    assert compare("back", view="back")["overlap"] == 1
+    assert compare("wrong-side", view="back", image="plain")["overlap"] < 0.95
+    moved = compare("moved")
+    assert moved["overlap"] < 0.9 and moved["edge_px"]["median"] >= 5
+    fit = {"shift_px": [5, -7], "scale": 1.0, "overlap": 1.0, "height": 2.0, "axis_x": 95, "ground_y": 233}
+    assert moved["best_fit"] == fit
+    large = compare("large", "--height", "1.96", image="plain")
+    assert large["best_fit"]["scale"] == 0.98 and large["best_fit"]["height"] == 2
+    assert large["best_fit"]["overlap"] > large["overlap"] + 0.01
+    lump = compare("lump")
+    assert 0.97 < lump["overlap"] < 1 and lump["best_fit"]["shift_px"] == [0, 0]
+    assert {cell["kind"] for cell in lump["worst"]} == {"missing"}
+    assert sum(cell["pixels"] for cell in lump["worst"]) == 240
+    assert all(0.3 < cell["model"]["x"] < 0.42 and 0.7 < cell["model"]["z"] < 0.9 for cell in lump["worst"])
+    cropped = compare("cropped", "--crop", "50", "30", "200", "300", image="plain")
+    assert cropped["overlap"] == 1 and cropped["bounds_px"]["model"] == [60, 40, 150, 240]
+    compare("plain", fail=True)
+    compare("beyond", "--crop", "50", "30", "201", "300", image="plain", fail=True)
+    assert not (root / "outline-beyond").exists() and digest(scene) == original
+
+
+def test_body(root):
+    script = SCRIPTS / "parametric_body.py"
+    blender(BODY, "check", root, SCRIPTS, *([WEIGHTS] if WEIGHTS else []))
+    checksum = (root / "body.sha256").read_text(encoding="utf-8")
+    target = root / "body.blend"
+    request = ["--weights", root / "small.npz", "--spec", root / "body.json", "--rig", "--out", target]
+    blender(script, *request, fail=True)
+    assert not target.exists()
+    blender(script, *request, "--sha256", checksum)
+    saved = digest(target)
+    blender(script, *request, "--sha256", checksum, fail=True)
+    assert digest(target) == saved
+    blender(BODY, "verify", root, SCRIPTS, scene=target)
 
 
 if __name__ == "__main__":

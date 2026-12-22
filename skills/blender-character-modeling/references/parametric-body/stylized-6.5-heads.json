@@ -1,0 +1,11 @@
+{
+  "skel": {
+    "spine_1": -0.18, "spine_2": -0.18, "spine_3": -0.18,
+    "neck": -0.18, "shoulder": -0.18,
+    "arm": -0.15, "knee": 0.196, "foot": 0.196
+  },
+  "joint_scale": {"head": 1.281},
+  "body": {"000": -1.5, "001": -1.0},
+  "pose": "T",
+  "height": 1.6
+}

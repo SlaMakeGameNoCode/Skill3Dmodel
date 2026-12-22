@@ -12,6 +12,16 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
+VIEWS = {
+    "front": (0, -1, 0),
+    "three_quarter": (1, -1, 0),
+    "side_pos_x": (1, 0, 0),
+    "back": (0, 1, 0),
+    "side_neg_x": (-1, 0, 0),
+    "back_three_quarter": (-1, 1, 0),
+    "top": (0, 0, 1),
+}
+
 
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__)
@@ -27,7 +37,9 @@ def parse_args():
     p.add_argument("--low-poly", action="store_true", help="Report face types, manifold checks and parts.csv")
     p.add_argument("--target-tris", type=int, help="Compare viewport triangles to a budget, implies --low-poly")
     p.add_argument("--bake-mask", type=Path, help="Undilated white-hit mask for --uv-domain, one tile")
-    p.add_argument("--clay", action="store_true", help="Render five orthographic views")
+    p.add_argument("--edge-flow", action="store_true", help="Report poles and quad shape on the base cage")
+    p.add_argument("--clay", action="store_true", help="Render seven orthographic views")
+    p.add_argument("--wire", action="store_true", help="Draw mesh edges on the --clay views")
     p.add_argument("--size", type=int, default=512, help="Square render size in pixels")
     p.add_argument("--framing", type=Path, help="Reuse center and ortho scale from a prior report")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
@@ -35,6 +47,8 @@ def parse_args():
         p.error("Open a .blend in a separate background Blender process")
     if (args.uv_layer or args.bake_mask) and not args.uv_domain:
         p.error("--uv-layer and --bake-mask need --uv-domain")
+    if args.wire and not args.clay:
+        p.error("--wire needs --clay")
     if args.target_tris is not None:
         if args.target_tris < 1:
             p.error("--target-tris must be positive")
@@ -231,6 +245,18 @@ def framing(bounds, path):
     }
 
 
+def line_material():
+    ink = bpy.data.materials.new("Edge lines")
+    if ink.node_tree is None:
+        ink.use_nodes = True
+    tree = ink.node_tree
+    tree.nodes.clear()
+    flat = tree.nodes.new("ShaderNodeEmission")
+    flat.inputs["Color"].default_value = (0.01, 0.015, 0.04, 1)
+    tree.links.new(flat.outputs[0], tree.nodes.new("ShaderNodeOutputMaterial").inputs["Surface"])
+    return ink
+
+
 def clay_views(snapshots, args, frame):
     """Render detached mesh snapshots. The input scene, lights and shaders stay separate."""
     scene = bpy.data.scenes.new("Clay review")
@@ -249,6 +275,7 @@ def clay_views(snapshots, args, frame):
     clay = bpy.data.materials.new("Neutral clay")
     clay.diffuse_color = (0.58, 0.60, 0.63, 1)
     clay.roughness = 0.85
+    ink = line_material() if args.wire else None
 
     def link(data):
         obj = bpy.data.objects.new(data.name, data)
@@ -261,6 +288,13 @@ def clay_views(snapshots, args, frame):
         mesh.polygons.foreach_set("material_index", np.zeros(len(mesh.polygons), dtype=np.int32))
         mesh.transform(matrix)
         link(mesh)
+        if args.wire:
+            lines = mesh.copy()
+            lines.materials[0] = ink
+            wire = link(lines).modifiers.new("Edge lines", "WIREFRAME")
+            wire.thickness = frame["ortho_scale"] / args.size * 1.5
+            wire.offset = 0
+            wire.use_even_offset = False
     camera = bpy.data.cameras.new("Orthographic")
     scene.camera = link(camera)
     camera.type = "ORTHO"
@@ -271,15 +305,8 @@ def clay_views(snapshots, args, frame):
     sun.energy = 3.0
     sun.angle = math.radians(18)
     key = link(sun)
-    views = [
-        ("front", (0, -1, 0)),
-        ("three_quarter", (1, -1, 0)),
-        ("side_pos_x", (1, 0, 0)),
-        ("back", (0, 1, 0)),
-        ("side_neg_x", (-1, 0, 0)),
-    ]
     outputs = []
-    for name, direction in views:
+    for name, direction in VIEWS.items():
         normal = Vector(direction).normalized()
         orientation = (-normal).to_track_quat("-Z", "Y")
         scene.camera.location = Vector(frame["center"]) + normal * (scale * 3)
@@ -296,10 +323,12 @@ def clay_views(snapshots, args, frame):
 
 def main():
     args = parse_args()
-    if args.uv_domain or args.low_poly:
+    if args.uv_domain or args.low_poly or args.edge_flow:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
     if args.low_poly:
         import low_poly
+    if args.edge_flow:
+        import edge_flow
     scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
     selected, skipped = select_objects(scene, args)
     suppressed = suppress_modifiers(selected, args.exclude_modifier) if args.exclude_modifier else None
@@ -313,6 +342,8 @@ def main():
             continue
         if args.low_poly:
             row["low_poly"] = low_poly.inspect(obj.data, ev.data)
+        if args.edge_flow:
+            row["edge_flow"] = edge_flow.inspect(obj.data, np.array(obj.matrix_world, dtype=np.float64), array)
         rows.append(row)
         included.append(obj)
         if args.clay:
@@ -342,6 +373,8 @@ def main():
     for key in ("collapsed", "negative_orientation", "nonfinite_corners", "outside_unit_square"):
         totals["base_uv_" + key] = sum(u[key] for u in uv)
     totals["different_modifier_settings"] = sum(bool(r["different_render_settings"]) for r in rows)
+    if args.edge_flow:
+        totals |= edge_flow.summarize(rows)
     report = {
         "source": Path(bpy.data.filepath).name,
         "scene": scene.name,

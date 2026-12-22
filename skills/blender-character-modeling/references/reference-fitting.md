@@ -14,7 +14,7 @@ Use the strongest matching evidence **per feature**. A stylized drawing may defi
 
 ### Turnaround sheets
 
-Normalize each view independently. Match ground, a common top landmark and centerline with uniform scale and translation. Recheck the eye line, shoulders and pelvis. Retain residual disagreements instead of stretching individual body regions to force alignment. Confirm whether left and right describe the subject or the viewer.
+Normalize each view independently. Match ground, a common top landmark and centerline with uniform scale and translation. Recheck the eye line, shoulders and pelvis. Retain residual disagreements instead of stretching individual body regions to force alignment. Confirm whether left and right describe the subject or the viewer. Run the [outline comparison](tools.md#compare-the-outline-with-a-reference-view) as soon as a blockout exists. Edges that all miss in one direction come from the frame, not from the proportions.
 
 For a front view of height H measured between the same two landmarks, report widths as w/H and vertical position as (ground_y − y)/H for downward-positive image coordinates. For a shoulder-to-hair check, record the shoulder sampling height and the widest visible hair span. Compare the two widths separately before changing head scale. Ratios are design-specific. An accessory, ear tip or lifted heel can change the normalization.
 

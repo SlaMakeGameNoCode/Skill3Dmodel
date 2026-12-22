@@ -172,6 +172,50 @@ def check_fixed_caps(script_dir):
     bm.free()
 
 
+def check_edge_flow(root, script_dir):
+    sys.path.insert(0, str(script_dir))
+    from blender_review import array
+    from edge_flow import inspect
+    from quad_loops import orb
+
+    def flow(points, faces, scale=(1, 1, 1)):
+        mesh = bpy.data.meshes.new("Flow")
+        mesh.from_pydata([(*p, 0)[:3] for p in points], [], faces)
+        mesh.update()
+        return inspect(mesh, np.diag([*scale, 1.0]), array)
+
+    square = [(0, 0), (1, 0), (1, 1), (0, 1)]
+    clean = flow(square, [(0, 1, 2, 3)])
+    assert clean["quads"] == 1 and clean["corner_degrees"] == [90, 90] and not clean["poles"]
+    assert not clean["skewed_quads"] and not clean["stretched_quads"]
+    assert flow(square, [(0, 1, 2, 3)], (12, 1, 1))["stretched_quads"] == 0
+    long = flow(square, [(0, 1, 2, 3)], (13, 1, 1))
+    assert long["stretched_quads"] == 1 and long["examples"]["stretched_quads"][0]["world"] == [6.5, 0.5, 0]
+    x, y = np.cos(np.radians(15)), np.sin(np.radians(15))
+    lean = flow([(0, 0), (1, 0), (1 + x, y), (x, y), (-1, 0), (-1, -1)], [(4, 5, 0), (0, 1, 2, 3)])
+    assert lean["other_faces"] == 1 and lean["skewed_quads"] == 1 and lean["corner_degrees"] == [15, 165]
+    assert lean["examples"]["skewed_quads"][0]["index"] == 1
+    folded = flow([(0, 0), (1, 0), (1, 0), (0, 1)], [(0, 1, 2, 3)])
+    assert folded["skewed_quads"] == 1
+    steps = [0, 1, 2, 3, 3.2]
+    strip = flow([(x, y) for x in steps for y in (0, 1)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(4)])
+    assert strip["crowded_quads"] == 0 and strip["crowded_area_percent"] == 0
+    pinched = flow([(x, y) for x in [0, 1, 2, 3, 3.05] for y in (0, 1)], [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(4)])
+    assert pinched["crowded_quads"] == 1 and pinched["crowded_area_percent"] == 1.64
+    assert pinched["examples"]["crowded_quads"] == [{"index": 3, "times_smaller": 20.0, "world": [3.025, 0.5, 0.0]}]
+    ball = flow(*orb(16, 8))
+    assert ball["high_poles"] == 2 and ball["poles"]["8"] == 2 and ball["examples"]["high_poles"][0]["edges"] == 8
+    only_triangle = flow(square[:3], [(0, 1, 2)])
+    assert only_triangle["quads"] == 0 and only_triangle["other_faces"] == 1 and only_triangle["corner_degrees"] is None
+    views = sorted((root / "wired").glob("*.png"))
+    assert len(views) == 7
+    for file in views:
+        image = bpy.data.images.load(str(file))
+        pixels = np.array(image.pixels[:]).reshape(-1, 4)
+        solid = pixels[pixels[:, 3] > 0.99, :3].max(axis=1)
+        assert (solid < 0.85 * np.median(solid)).sum() > 100, file.name
+
+
 if __name__ == "__main__":
     action, work, scripts = sys.argv[sys.argv.index("--") + 1 :]
     if action == "create":
@@ -180,5 +224,6 @@ if __name__ == "__main__":
         inspect_stage(Path(work))
         check_uv(Path(scripts))
         check_fixed_caps(Path(scripts))
+        check_edge_flow(Path(work), Path(scripts))
     else:
         raise ValueError(action)

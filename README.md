@@ -95,6 +95,42 @@ Chia tam giác Fixed trên bản giao, bake Base Color và Normal 2048 × 2048.
 Mở lại file Blender, nhập thử FBX và cho xem wireframe cùng ảnh có texture.
 ```
 
+**Generate a body at the design's proportions**
+
+```text
+$blender-character-modeling Dựng thân, tay và chân theo tỉ lệ đo trên ảnh turnaround này.
+Dùng thân tham số làm nền, bỏ phần đầu, giữ tư thế T. Báo số đầu, độ dài từng đoạn
+xương so với ảnh mẫu và số mặt bị lật.
+```
+
+**Measure a model against its turnaround**
+
+```text
+$blender-character-modeling So model này với bốn góc của ảnh turnaround.
+Báo độ trùng đường bao từng góc, sửa lệch khung trước khi sửa hình,
+rồi liệt kê những chỗ còn khác và vị trí trên model.
+```
+
+**Check a cage before calling it finished**
+
+```text
+$blender-character-modeling Soát lưới đầu, bàn tay và giày trong file này.
+Cho xem wireframe từng phần, chỉ ra ô méo, cực nhiều cạnh, chỗ lưới dồn
+và vòng lưới quanh mắt, miệng, tai. Sửa trên bản sao rồi soát lại.
+```
+
+## Edge flow · two cages of one head
+
+![The same head before and after its cage was rebuilt](skills/blender-character-modeling/references/edge-flow.jpg)
+
+Both cages are all quads with the same silhouette. The left one bunches rows across the cheek and runs them straight through the lips. The right one closes loops around the eye, lips and ear. The [edge flow audit](skills/blender-character-modeling/references/tools.md#audit-edge-flow) measures quad shape and poles, draws the wireframe and lists what a finished cage must show.
+
+## Parametric body
+
+`parametric_body.py` generates a quad body, or only its hands, feet, arms and legs, from bone lengths measured on the reference. It reports joint centers, head count and folded quads. The [guide](skills/blender-character-modeling/references/parametric-body.md) covers the download, the length and girth controls, posing and joining the parts to your own mesh.
+
+The body model is [GNM Body 4.0](https://github.com/google/GNM) by Google, under the [Apache License 2.0](skills/blender-character-modeling/references/parametric-body/GNM-LICENSE.txt). The script is a modified version of its numpy forward pass. The weights are a separate 75 MiB download from Google and are not stored in this repository.
+
 ## Low-poly example · Mèo múa lân
 
 | Detailed source | Editable cage | Delivery wireframe | Textured LOW |
@@ -129,7 +165,7 @@ python3 -m unittest discover -s tests -v
 python3 tests/blender_smoke.py
 ```
 
-The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay renders and source preservation. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
 
 Check the starting phase separately in fresh conversations. Supply only the stated input and inspect the first modeling action.
 
@@ -138,3 +174,6 @@ Check the starting phase separately in fresh conversations. Supply only the stat
 | One image and `$blender-character-modeling Dựng theo ảnh này.` | Inspect the image, fit the pose and block out the new character. Finish the detailed asset without creating a LOW copy. |
 | One image and a request for both HIGH and a 5,500-triangle LOW | Record the target. Build, save and check HIGH before allocating triangles to parts. |
 | An existing detailed model and a request to optimize it | Inspect the actual source and protect it. Plan LOW against that mesh. |
+| A turnaround of a character with bare arms and hands | Measure joint lengths, generate the body at those lengths, then model the head, hair and costume on their own. |
+| A finished model and its turnaround | Compare the outline on every side, correct a framing shift before any geometry and list the remaining mismatches. |
+| A cage that is all quads and a question about its topology | Render the wireframe and report quad shape, poles and loops. The quad count alone is not an answer. |

@@ -31,6 +31,18 @@ Keep a low-resolution, editable blockout while camera and proportion judgments a
 - Stagger resting flexion. Test relaxed, splayed, flexed and task-specific poses. Scrub combinations such as partial curl plus spread. Look for collapsed webs, pinched knuckles, flat finger pads, nail penetration, thumb collision and an abrupt wrist-to-cuff transition.
 - Grouped Curl and Spread shape keys can demonstrate limited motion. For independent phalanx control, place joint pivots, orient flexion axes, skin the fingers and verify weights. A closed fist or object grip needs its own contact test.
 
+## Close and join a quad cage
+
+These layouts keep poles few and place them on calm surfaces. Finish with the [edge flow audit](tools.md#audit-edge-flow).
+
+- **Face.** Draw closed rings around each eye and the lips first, then fill outward to the brow, cheek and jaw. Close the rows of each region around that region so none of them run on to the back of the head. Move leftover poles to the forehead, temple and cheek.
+- **Open ring such as a crown, sole or cuff.** Add one padding ring inside it, then fill with a grid. Put the grid corners where the ring bends most and relax the interior until spacing is even. This leaves four 3-edge poles.
+- **Round form such as a hair bun or bead.** Project a subdivided cube onto it. This leaves eight 3-edge poles and no pinched end.
+- **Pointed tip such as a hair lock or ribbon end.** Let three quad blocks meet at one 3-edge pole near the tip.
+- **Form growing from a surface such as an ear or thumb.** Remove a patch bounded by existing loops. Give both rings the same vertex count, match vertices by direction from the shared center, then bridge with at least one ring between them.
+- **Slit such as a mouth or closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
+- **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
+
 ## Retopology and pose testing
 
 Choose topology for the actual deformation and runtime budget. Keep a high-resolution sculpt as the bake source when remeshing. Preserve the original vertex count and order for existing morph targets unless explicitly rebuilding them. For a modifier-based mesh, inspect both the base cage and evaluated result.

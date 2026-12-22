@@ -40,6 +40,29 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
 - Named axes mark observed positions and spheres mark inferred ones. The Text Editor contains `Reference measurements.json` with normalized coordinates, horizontal spans and profile-minus-front height residuals for matching names. Spans only measure the horizontal component. Reuse a label across views only for the same feature.
 - The JSON records the initial stage. Moving guides does not recompute it. Change the source coordinates and regenerate a new version for repeatable measurements.
 
+## Compare the outline with a reference view
+
+`silhouette_check.py` renders one orthographic side of the model into the pixel grid of the reference and compares the two outlines. It reads the same JSON as the guide scene. When a turnaround sheet holds several figures, write one JSON per figure with its own `axis_x` and isolate the figure with `--crop`.
+
+```bash
+blender --background --factory-startup --disable-autoexec character.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/silhouette_check.py" -- \
+  --sheet front.json --image turnaround.png --crop 0 40 726 1056 \
+  --view front --height 1.6 --collection Character --out outline-front
+```
+
+- `--height` is the distance from `ground_y` to `top_y` in Blender units. It is 1 for a model built on the guide scene. The character stands at Z 0 with `axis_x` on the world origin.
+- `--view` names the side the camera looks from: `front`, `back`, `side_pos_x` or `side_neg_x`. A profile with the nose pointing to screen left is `side_pos_x`.
+- The script separates the character from a plain, shaded or transparent background. Bridge horizontal rule lines with `--guide-rows FIRST:LAST`, counting rows from 0 at the top. Drop a label or a neighbor's hand with `--ignore X0 Y0 X1 Y1`. Repeat either option as needed. For a busy background, paint a white-on-black mask at the same size and pass it as `--image` with `--mask`.
+
+Read the output in this order.
+
+1. **`overlay.png`.** Gray is shared, red exists only in the reference, blue only in the model. Red outside the drawn character means the mask is wrong. Fix the mask before reading any number.
+2. **`best_fit`.** The shift and scale of the model's picture that overlap the reference most. If it beats `overlap` by 0.01 or more, the frame is off. Copy its `axis_x` and `ground_y` into the JSON, pass its `height` and run again. Edit geometry only after the frame holds.
+3. **`worst`.** The largest mismatches with their image pixel and model position. `missing` needs more volume there and `extra` needs less.
+
+A side passes when the median in `edge_px` is at most 0.2% of the figure's pixel height and every `worst` entry is corrected or explained, such as two reference views that contradict each other. Inner features and depth along the camera axis need their own checks.
+
 ## Reserve and score unseen views
 
 `view_checks.py` uses standard Python 3. Pick contiguous intervals **before** fitting. For an eight-frame example, reserve frames 3–4 and keep neighbors 2 and 5 out of fitting. Repeat `--holdout START:END` for additional ranges. Frames are one-based and inclusive. `--loop` wraps the guard band across the ends of a cyclic sequence.
@@ -90,7 +113,7 @@ blender --background --factory-startup --disable-autoexec after.blend \
 - `--scene` and `--collection` use exact names. Defaults are the current scene and all eligible meshes. Collections include descendants. The tool considers mesh objects visible in the active view layer and enabled for rendering. `--include` and `--exclude` search object names with case-sensitive regular expressions. Exclusion takes precedence. Check `skipped` and `objects` in `report.json`.
 - Counts distinguish base vertices, polygons and triangles from evaluated geometry at the requested frame. The dependency graph uses viewport modifier settings. Inspect render-only modifiers, subdivision levels, instances, curves, hair systems and exporter triangulation separately. Boundary edges may be intentional openings. Shape key values summarize the current state.
 - If an outline comes from a modifier, try `--exclude-modifier '^Ink'` on a diagnostic run. The script sets the frame first, temporarily mutes matching viewport visibility drivers and verifies the evaluated flags. Inspect `suppressed` and compare triangle counts. The source file stays unchanged. For a separate outline object, use `--exclude` instead.
-- `--clay` produces five square transparent PNGs with Cycles on CPU. Cameras look from negative Y, positive X with negative Y, positive X, positive Y and negative X. Lighting turns with the camera. Inspect `framing.possible_crop` when reusing a report. Choose equivalent scene units, object transforms and pose. The tool does not register assets.
+- `--clay` produces seven square transparent PNGs with Cycles on CPU. Cameras look from negative Y, positive X with negative Y, positive X, positive Y, negative X, negative X with positive Y, and from above. Lighting turns with the camera. Inspect `framing.possible_crop` when reusing a report. Choose equivalent scene units, object transforms and pose. The tool does not register assets.
 - Clay uses opaque copies of evaluated meshes. It ignores shaders, alpha cards and shader displacement. Separate accessories, outline geometry and solids before diagnosing anatomy. Also render the matched source camera in the intended material setup.
 
 ### UV overlap within one texture set
@@ -106,6 +129,33 @@ blender --background --factory-startup --disable-autoexec character.blend \
 `--uv-domain` selects base polygons by material name regex. Include all materials sharing **one** intended paint surface. Repeat in separate runs for different atlases. For unassigned slots the name is the empty string. Without `--uv-layer`, the overlap test uses each mesh's render UV. The layer override applies to the overlap test and optional bake mask.
 
 `uv_overlap.positive_area_pairs` counts intersecting triangle pairs across the selected objects. A shared edge or vertex alone is excluded. Examples identify up to twelve pairs by object and zero-based polygon index. Count pairs separately from overlapped area or bad islands. Inspect intentional stacks, mirrored parts and tiny slivers individually. The test uses raw UV coordinates, skips non-finite or collapsed triangles (area at most 1e-12), and uses a 1e-10 UV distance tolerance. It does not simulate wrapping, modifiers, shader transforms, padding or mip bleed. A very dense selection can exceed the candidate limit. A partial check cannot certify a full atlas.
+
+## Audit edge flow
+
+A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe.
+
+```bash
+blender --background --factory-startup --disable-autoexec character.blend \
+  --python-exit-code 1 --python "$SKILL/scripts/blender_review.py" -- \
+  --include '^Head$' --exclude-modifier '^Subdivision$' \
+  --edge-flow --clay --wire --size 1024 --out edge-flow
+```
+
+- `--edge-flow` measures the base cage of each object. `skewed_quads` have a corner under 20 or over 160 degrees. `stretched_quads` are longer than 12:1. `crowded_quads` have under a tenth of the object's median area, and `crowded_area_percent` is the surface they cover. `poles` counts vertices inside the surface by edge number, leaving out the regular four. `high_poles` have six or more edges. `examples` lists the worst twelve of each with an index and a world position. Totals carry the prefix `flow_`.
+- `--wire` draws the evaluated edges on the clay views. Mute the Subdivision modifier by name to see the cage itself. Run the whole character once, then the head, hands and feet alone with `--include`.
+
+![Two cages of the same head](edge-flow.jpg)
+
+Both heads are all quads and share one silhouette. On the left, rows bunch into a band across the cheek, pass straight through the lips and leave the crown open. On the right, loops close around the eye, lips and ear root, spacing stays even, poles sit on the forehead and cheek, and a grid closes the crown.
+
+A cage passes when all of these hold.
+
+- `other_faces` and `skewed_quads` are 0.
+- Every `high_poles` example sits at a notch in an open or folded edge, or where another part always covers it.
+- Every `stretched_quads` example lies on a strip that stays straight, such as trim, a hair lock or the rim of a slit.
+- Every `crowded_quads` example lies on a feature that is itself small, such as an eyelid or a knot. Rows piling up on a smooth form, such as the end of a hair bun, need fewer loops there.
+- In the wireframe, closed loops surround each eye opening, the lips, and the root of each ear and finger.
+- Row spacing changes gradually between features, with no bunched band. Edges run along or across the form.
 
 ## Build predictable quad strips
 

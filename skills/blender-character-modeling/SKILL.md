@@ -22,9 +22,9 @@ Match the user's language. Build the actual asset when asked to model. Use the f
 
 ## Phase 2 — Build and check the detailed character
 
-3. **Block out.** Fit the ground plane, center of rotation, perspective, head tilt, shoulder line, rib cage and pelvis with simple masses. Reproject into the source camera. Shared drift across the head, shoulders and feet warrants a camera or pose check. For a blockout-only task, verify and deliver this stage.
-4. **Refine proportions and sculpt.** Establish skull, jaw, neck, clavicles, joints and support foot alongside hair volume and garment shells. Compare landmark heights, widths and cross-sections. Separate scalp from hair and shoulder from costume. Resolve brows, lids, cheeks, muzzle, nose, mouth, fingers, thumb base and accessories. Follow [Sculpt and deformation](references/sculpt-and-deformation.md). Keep the geometry editable.
-5. **Validate HIGH.** Compare the character to the supplied references in matched views. Inspect front, profile and three-quarter silhouettes, negative spaces, anatomy, face and hands in neutral clay and with available color. Correct visible mismatches. Preserve the detailed mesh in a saved file or collection with comparison views.
+3. **Block out.** Fit the ground plane, center of rotation, perspective, head tilt, shoulder line, rib cage and pelvis with simple masses. Reproject into the source camera. Shared drift across the head, shoulders and feet warrants a camera or pose check. When a humanoid design shows bare limbs, hands or feet, or needs a body under its clothing, generate them at the measured lengths with [Parametric body](references/parametric-body.md). For a blockout-only task, verify and deliver this stage.
+4. **Refine proportions and sculpt.** Establish skull, jaw, neck, clavicles, joints and support foot alongside hair volume and garment shells. Compare landmark heights, widths and cross-sections. Separate scalp from hair and shoulder from costume. Resolve brows, lids, cheeks, muzzle, nose, mouth, fingers, thumb base and accessories. Follow [Sculpt and deformation](references/sculpt-and-deformation.md). Keep the geometry editable and give each part segments in proportion to its size on screen.
+5. **Validate HIGH.** Compare the character to the supplied references in matched views. On a turnaround, run the [outline comparison](references/tools.md#compare-the-outline-with-a-reference-view) for every side. Inspect front, profile and three-quarter silhouettes, then the rear three-quarter and top views that a turnaround leaves out. Check negative spaces, anatomy, face and hands in neutral clay and with available color. Correct visible mismatches. Where the character is built from cages, pass the [edge flow audit](references/tools.md#audit-edge-flow). Quad counts and closed meshes do not show whether the topology is usable. Preserve the detailed mesh in a saved file or collection with comparison views.
 
 ## Phase 3 — Optimize only when requested
 
@@ -32,7 +32,7 @@ Before a **HIGH → LOW** conversion, identify the actual detailed source for th
 
 6. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
 7. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
-8. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Save the quad master before splitting faces.
+8. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Pass the [edge flow audit](references/tools.md#audit-edge-flow). Save the quad master before splitting faces.
 9. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. Fix clipping, volume loss and shading breaks before final UVs.
 
 ## Phase 4 — Surface the requested model
@@ -62,12 +62,14 @@ For a static reference, rotations you create reveal inconsistencies but cannot v
 Resolve paths relative to this skill's directory. The [tool guide](references/tools.md) gives commands, input formats and limitations.
 
 - `scripts/reference_stage.py` builds an editable Blender reference stage from manually recorded landmarks, with optional packed image empties and orthographic cameras.
+- `scripts/silhouette_check.py` compares one side of the model with a reference image in its own pixels. It tells a framing error from a shape error and lists where the outlines differ.
 - `scripts/view_checks.py` reserves contiguous frame ranges and scores matched contour samples or per-frame mean absolute errors with point weighting.
 - `scripts/quad_loops.py` builds reusable quad rings, capped orbs and tubes with predictable face counts.
-- `scripts/blender_review.py` inspects a scene without saving it, tests UV overlap, and optionally renders matched clay views. Use `--target-tris` for per-mesh counts and topology checks, or `--bake-mask` with a UV domain to locate projection misses.
+- `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download. [Parametric body](references/parametric-body.md) has the commands.
+- `scripts/blender_review.py` inspects a scene without saving it, tests UV overlap, and optionally renders matched clay views. Use `--edge-flow` with `--wire` to judge a cage, `--target-tris` for per-mesh counts and topology checks, or `--bake-mask` with a UV domain to locate projection misses.
 
-Use Blender directly or through an available Blender integration. When an integration is unavailable, use a background Blender process if installed. Keep untrusted scene auto-execution off. Start unusually heavy work with a small preview and use CPU rendering if the graphics driver is unreliable.
+Use Blender directly or through an available Blender integration. When an integration is unavailable, use a background Blender process if installed. Keep untrusted scene auto-execution off. Start unusually heavy work with a small preview and use CPU rendering if the graphics driver is unreliable. Run one GPU-rendering Blender process at a time. Several at once can hang the driver and freeze the user's desktop.
 
 ## Handoff
 
-Deliver the requested files and relevant evidence. Include the most revealing before/after angle for a correction. State what was measured, what was inferred, which poses and exports were tested, and which limitations remain. Distinguish a static reconstruction, a model with limited shape keys, and a skinned character with an animation rig.
+Deliver the requested files and relevant evidence. Include the most revealing before/after angle for a correction. Give the triangle count of the cage, of the model with its modifiers on and of the heaviest parts. State what was measured, what was inferred, which poses and exports were tested, and which limitations remain. Distinguish a static reconstruction, a model with limited shape keys, and a skinned character with an animation rig.
