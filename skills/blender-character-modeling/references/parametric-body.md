@@ -15,7 +15,7 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
   --drop head --rig --out body-v01.blend
 ```
 
-The spec shown gives a 1.6 m body at 6.5 heads. Without `--spec` the body is neutral, 1.708 m and 7.59 heads tall in an A pose. It faces negative Y with its left side at positive X. The printed JSON reports height, head count, quads per object and `joints_m`, the joint centers in world coordinates. The same data stays in the file as the text `Parametric body.json`. Append the `Parametric body` collection to the character file.
+The spec shown gives a 1.6 m body at 6.5 heads. `drawn-woman-6.6-heads.json` and `drawn-man-6.7-heads.json` in the same folder hold the [average drawn proportions](proportions.md#body), slimmer and with narrower shoulders. Start from the one closest to your sheet and fit its lengths. Without `--spec` the body is neutral, 1.708 m and 7.59 heads tall in an A pose. It faces negative Y with its left side at positive X. The printed JSON reports height, head count, quads per object and `joints_m`, the joint centers in world coordinates. The same data stays in the file as the text `Parametric body.json`. Append the `Parametric body` collection to the character file.
 
 ## Fit lengths
 

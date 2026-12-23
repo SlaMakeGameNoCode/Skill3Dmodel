@@ -42,7 +42,7 @@ python3 "$SKILL/scripts/steps.py" study
 | `check_only` | True for a view that repeats another direction, such as the back |
 | `perspective` | True for a posed or perspective picture, whose outline no orthographic view can match |
 
-**Every other picture you were given** goes in as `"view": "other"`: the concept, a pose, a face at an angle, one entry per figure or face with its own `crop`. The study enlarges it for the list. A face at an angle also takes `turn`, the degrees round the character from 0 to 360: 45 shows its front left with the nose pointing to screen left, 315 its front right. With `eye`, the pixel between the two eyes, and `chin`, the pixel at the tip of the chin, the outline of your head is later drawn over that picture, tilted as it is drawn. When the sheet is the only picture, say so with `--only-sheet`.
+**Every other picture you were given** goes in as `"view": "other"`: the concept, a pose, a face at an angle, one entry per figure or face with its own `crop`. The study enlarges it for the list. A face at an angle also takes `turn`, the degrees round the character from 0 to 360: 45 shows its front left with the nose pointing to screen left, 315 its front right. [Measure it](proportions.md#the-angle-of-a-drawn-face) by the distance between the eyes, also when the artist wrote an angle beside the face. With `eye`, the pixel between the two eyes, and `chin`, the pixel at the tip of the chin, the outline of your head is later drawn over that picture, tilted as it is drawn. When the sheet is the only picture, say so with `--only-sheet`.
 
 Read `axis_x` from three features on the midline, such as nose tip, chin and collar point. In a side view take the ankle. Give the front and side at least three shared landmarks, one of them named `Chin`.
 
@@ -105,7 +105,7 @@ The head function takes these curves by role, so draw them before the first buil
 | `mouth`, `mouth_side` | front, side | The line between the lips, corner to corner |
 | `ear`, `ear_front` | side, front | The closed ear, and its outer edge from the front |
 
-Draw one side of a symmetric face, the left side of the character at positive X. Where hair covers a line, such as an ear or the back of the jaw, draw it where the anatomy puts it.
+Draw one side of a symmetric face, the left side of the character at positive X. Where hair covers a line, such as an ear, the nape or the back of the jaw, take it from [`proportions.py`](proportions.md), which lays an average drawn head over the sheet and writes those lines as curves.
 
 ```json
 {

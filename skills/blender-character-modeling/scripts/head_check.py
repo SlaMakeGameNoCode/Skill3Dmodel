@@ -21,10 +21,16 @@ LEVELS = "chin", "mouth", "nose", "eye", "brow"
 CHEEK = 0.01, 0.06
 DENTS = 1.5
 BIGGER = 0.03
+SKULL = {"eye": (0.39, 0.57), "breadth": (0.60, 0.80), "length": (0.78, 0.95)}
+CUT = 0.08
+BEHIND = np.linspace(0.25, 0.60, 8)
+UP = np.concatenate([np.linspace(0.58, 0.96, 20), 1 - np.geomspace(0.03, 0.001, 8)])
+DOWN = np.concatenate([UP[::-1], np.linspace(0.56, 0.22, 18)])
 MOVED = 0.025
 ROUND = 5.0, 0.33
 LABEL = 52
 GROUND = 0.36, 0.41, 0.47
+FRAME = -0.52, 2.48
 
 
 class Shape:
@@ -96,9 +102,55 @@ def midline(shape, z):
     return p[np.argmin(p[:, 1])]
 
 
+def middle_line(shape, z):
+    p = shape.cut(z)
+    near = p[np.abs(p[:, 0]) <= max(np.abs(p[:, 0]).min(), 0.15 * np.abs(p[:, 0]).max())]
+    return float(near[:, 1].min()), float(near[:, 1].max())
+
+
+def widest_half(shape, z):
+    return float(np.abs(shape.cut(z)[:, 0]).max())
+
+
+def skull(shape, levels):
+    chin = levels["chin"]
+    tall = float(shape.points[:, 2].max()) - chin
+    line = lambda shares: np.array([middle_line(shape, chin + s * tall) for s in shares])
+    forehead = line(np.linspace(0.55, 0.80, 11))[:, 0].min()
+    length = line(np.linspace(0.45, 0.75, 13))[:, 1].max() - forehead
+    return {
+        "eye": (levels["eye"] - chin) / tall,
+        "breadth": 2 * max(widest_half(shape, chin + s * tall) for s in np.linspace(0.66, 0.85, 8)) / tall,
+        "length": length / tall,
+        "behind": ((line(BEHIND)[:, 1] - forehead) / length).tolist(),
+        "frame": [chin, tall, forehead],
+    }
+
+
+def cut_in(mine, theirs):
+    short = np.array(theirs["behind"]) - mine["behind"]
+    worst = int(np.argmax(short))
+    return float(short[worst]), float(BEHIND[worst])
+
+
 def human():
     data = np.load(BUNDLED / "human-head.npz")
     return Shape(data["points"], data["faces"].astype(int).tolist()), dict(zip(LEVELS, map(float, data["levels"])))
+
+
+def human_skull():
+    shape, levels = human()
+    chin, tall, forehead = skull(shape, levels)["frame"]
+    line = lambda share, side: [(middle_line(shape, chin + share * tall)[side] - forehead) / tall, share]
+    half = [[widest_half(shape, chin + share * tall) / tall, share] for share in UP]
+    return [line(share, 0) for share in UP] + [line(share, 1) for share in DOWN], half + [[-wide, share] for wide, share in half[::-1]]
+
+
+def skull_over(picture, studio, mine):
+    chin, tall, forehead = mine["frame"]
+    line = [studio.spot(90, (0, forehead + deep * tall, chin + share * tall), len(picture)) for deep, share in human_skull()[0]]
+    draw(picture, np.array(line), RED, 2)
+    return picture
 
 
 def snapshot(objects):
@@ -145,10 +197,10 @@ def run_round(points, tall):
 
 
 class Studio:
-    def __init__(self, points, faces, levels, size=500):
+    def __init__(self, points, faces, levels, size=500, frame=FRAME):
         self.tall = levels["eye"] - levels["chin"]
-        self.middle = Vector((0, float(points[:, 1].min()) + 1.05 * self.tall, levels["chin"] + 0.98 * self.tall))
-        self.wide = 3.0 * self.tall
+        self.middle = Vector((0, float(points[:, 1].min()) + 1.05 * self.tall, levels["chin"] + sum(frame) / 2 * self.tall))
+        self.wide = (frame[1] - frame[0]) * self.tall
         scene = self.scene = bpy.data.scenes.new("Head check")
         mesh = bpy.data.meshes.new("Head check")
         mesh.from_pydata(points.tolist(), [], faces)
@@ -265,11 +317,18 @@ def beside(other, studio, folder, middle, size):
     return labelled_row([drawn, over_ground(model), lined], [other.turn] * 3)
 
 
-def picture_of(points, faces, levels, others, folder, number, middle, size=500):
-    mine = Studio(points, faces, levels, size)
+def framed(own, levels):
+    return FRAME[0], max(FRAME[1], own["frame"][1] / (levels["eye"] - levels["chin"]) + 0.1)
+
+
+def picture_of(points, faces, levels, others, folder, number, middle, own, size=500):
+    frame = framed(own, levels)
+    mine = Studio(points, faces, levels, size, frame)
     shape, human_levels = human()
-    theirs = Studio(shape.points, shape.faces, human_levels, size)
-    rows = [labelled_row([over_ground(studio.shoot(turn, folder / "turn.png")) for turn in TURNS], TURNS) for studio in (mine, theirs)]
+    theirs = Studio(shape.points, shape.faces, human_levels, size, frame)
+    turned = [[over_ground(studio.shoot(turn, folder / "turn.png")) for turn in TURNS] for studio in (mine, theirs)]
+    turned[0][TURNS.index(90)] = skull_over(turned[0][TURNS.index(90)], mine, own)
+    rows = [labelled_row(row, TURNS) for row in turned]
     rows += [beside(other, mine, folder, middle, size) for other in others]
     wide = max(row.shape[1] for row in rows)
     strip = np.ones((LABEL, wide, 3))
@@ -283,14 +342,39 @@ def picture_of(points, faces, levels, others, folder, number, middle, size=500):
 
 
 def measured(shape, marks):
-    found = {"cheek_over_socket": cheek_over_socket(shape, marks["levels"]), "dents": dents(shape, marks["levels"])}
+    levels = marks["levels"]
+    found = {"cheek_over_socket": cheek_over_socket(shape, levels), "dents": dents(shape, levels), "skull": skull(shape, levels)}
     if "jaw" in marks:
         found["bigger"] = against_drawing(shape, marks)
     return found
 
 
-def problems_of(found, tall, strays=()):
+def skull_problems(mine, theirs):
     out = []
+    low, high = SKULL["eye"]
+    if mine["eye"] < low:
+        out.append(
+            f"The eyes sit {mine['eye']:.0%} of the way from the chin to the crown, {low:.0%} is the least: the dome is too tall for a head. "
+            "Pass a larger eyes= to Face, 0.44 is the average of a drawn girl, and leave the rest of the height to the hair"
+        )
+    if mine["eye"] > high:
+        out.append(f"The eyes sit {mine['eye']:.0%} of the way from the chin to the crown, {high:.0%} is the most: the dome is too low. Pass a smaller eyes= to Face")
+    for name in ("breadth", "length"):
+        low, high = SKULL[name]
+        if not low <= mine[name] <= high:
+            out.append(f"The {name} of the skull is {mine[name]:.0%} of its height, wanted {low:.0%} to {high:.0%}. Pass {name}={theirs[name]:.2f} to Face, the value of a human head")
+    short, share = cut_in(mine, theirs)
+    if short > CUT:
+        chin, tall, _ = mine["frame"]
+        out.append(
+            f"The back of the head is cut in at z {chin + share * tall:.3f}: it ends {short:.0%} of the length of the skull before a human one, {CUT:.0%} is the most. "
+            "The Nape line stops too low or lies too far in front. Run it up to the base of the skull, level with the ear lobe, or take it from proportions.py"
+        )
+    return out
+
+
+def problems_of(found, tall, strays=(), theirs=None):
+    out = skull_problems(found["skull"], theirs) if theirs else []
     low, high = CHEEK
     if found["cheek_over_socket"] < low:
         out.append(
@@ -387,15 +471,19 @@ def main():
     args.out.mkdir(parents=True)
     number = printed_number(str(args.out.resolve()), [f"{v:.6f}" for v in (found["cheek_over_socket"], found["dents"])])
     others = [other for other in read_others(steps.folder / steps.study["views_file"]) if other.turn is not None]
-    path = picture_of(*snapshot(parts), levels, others, args.out, number, middle_of(shape, levels))
+    path = picture_of(*snapshot(parts), levels, others, args.out, number, middle_of(shape, levels), found["skull"])
+    own, own_human = found["skull"], theirs["skull"]
+    shares = ", ".join(f"{name} {own[name]:.0%} (human {own_human[name]:.0%}, wanted {low:.0%} to {high:.0%})" for name, (low, high) in SKULL.items())
+    print(f"Skull, in shares of chin to crown: {shares}. Drawn heads average eye 44%, breadth 70%, length 86%")
+    print(f"Back of the head: {max(cut_in(own, own_human)[0], 0):.0%} of its length short of a human one above the neck, wanted at most {CUT:.0%}")
     print(f"Cheek past the eye socket from 40 degrees: {found['cheek_over_socket']:+.1%} of chin to eye, human {theirs['cheek_over_socket']:+.1%}, wanted {CHEEK[0]:.0%} to {CHEEK[1]:.0%}")
     print(f"Hollows and ridges on the cheek: {found['dents']:.1f}, human {theirs['dents']:.1f}, wanted at most {DENTS}")
     for view, (much, z) in found.get("bigger", {}).items():
         print(f"Against the drawing, {view}: at most {much:+.4f} bigger, at z {z:.3f}")
-    print(f"Open {path}. Top row: your head at {', '.join(map(str, TURNS))} degrees. Second row: a human head at the same angles.")
+    print(f"Open {path}. Top row: your head at {', '.join(map(str, TURNS))} degrees. Second row: a human head at the same angles. The red line at 90 degrees is a human skull of the height of yours")
     if others:
         print("Below: every other picture you were given beside the head at its angle, with the outline of the head in red where eye and chin are marked")
-    problems = problems_of(found, tall, strays)
+    problems = problems_of(found, tall, strays, theirs["skull"])
     if problems and not args.explain:
         print(f"NOT YET. Change the numbers, build the head and run this again, or say why it is right with --explain \"...\":\n{numbered(problems)}", flush=True)
         sys.exit(1)

@@ -374,6 +374,60 @@ def test_angled(root):
     assert size == (2524, 52 + 3 * 500 + 2 * 6), size
 
 
+def test_hidden(root):
+    place, drawing = root / "doll", root / "doll/drawing/curves.json"
+    shutil.copytree(DOLL, place)
+    study = ["--study", place / "study"]
+    blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--only-sheet", "--out", place / "study")
+    numbers = [*study, "--chin=-0.0876,0.6994", "--eye", "0.8257", "--forehead", "-0.1125", "--cheek", "0.1015", "--at", "waist=0.5"]
+    said, crossing, *_ = together(
+        lambda: blender(SCRIPTS / "proportions.py", *numbers, "--out", root / "hidden"),
+        lambda: blender(SCRIPTS / "proportions.py", *numbers, "--at", "knee=0.6", "--out", root / "crossing", fail=True),
+        lambda: blender(SCRIPTS / "trace_sheet.py", *study, "--curves", place / "curves.json", "--out", drawing.parent),
+        lambda: read_rows(root, place),
+    )
+    assert "the marks rise from the ground to the chin" in crossing and not (root / "crossing").exists(), crossing
+    assert {p.name for p in (root / "hidden").iterdir()} == {"head-front.png", "head-side.png", "body-front.png", "body-side.png", "hidden.json"}
+    assert "Pass eyes=0.44, breadth=0.75 to Face" in said and "crown at z 0.98" in said, said
+    lines = json.loads((root / "hidden/hidden.json").read_text(encoding="utf-8"))
+    assert {view: sorted(own) for view, own in lines.items()} == {"front": ["Ear front", "Neck"], "side": ["Ear", "Hairline", "Jawline", "Nape", "Throat"]}, lines
+    trunk, leg = (json.loads(line) for line in said.splitlines() if line.startswith("[["))
+    assert {len(row) for row in trunk} == {4} and {len(row) for row in leg} == {5} and trunk[4][0] == 0.5 and min(row[1] for row in trunk[:9]) == trunk[4][1], said
+    script = (place / "doll.py").read_text(encoding="utf-8")
+    start = "d = Drawing(drawing)\n"
+    assert start in script and "gap=0.01, cheek=CHEEK" in script
+    taken = [
+        "import json", "import numpy as np", f"HIDDEN = json.loads(Path({str(root / 'hidden/hidden.json')!r}).read_text())", "traced = d.line",
+        "hidden = lambda view, name: HIDDEN[view].get('Ear front' if (view, name) == ('front', 'Ear') else name)",
+        "d.line = lambda view, name: np.array(hidden(view, name)['points']) if hidden(view, name) else traced(view, name)",
+    ]
+    fuller = script.replace('"nose": [33, 61, 82, 95, 99]', '"nose": [36, 65, 85, 96, 99]')
+    (place / "hidden.py").write_text(fuller.replace(start, start + "\n".join(taken) + "\n").replace("cheek=CHEEK", "eyes=0.44, cheek=CHEEK"), encoding="utf-8")
+    (place / "cut.py").write_text(script.replace("cheek=CHEEK", "base=0.5, cheek=CHEEK"), encoding="utf-8")
+    together(
+        lambda: blender(place / "hidden.py", drawing, root / "hidden.blend", fail=True),
+        lambda: blender(place / "cut.py", drawing, root / "cut.blend", fail=True),
+    )
+    tall = shifted(root, root / "hidden-head.blend", "tall", "for v in bpy.data.objects['Head'].data.vertices:", "    v.co.z += max(0, v.co.z - 0.87) * 0.7")
+    check = lambda name, scene, fail: blender(SCRIPTS / "head_check.py", *study, "--out", root / f"check-{name}", scene=scene, fail=fail)
+    passed, cut, dome, sound = together(
+        lambda: check("hidden", root / "hidden-head.blend", False), lambda: check("cut", root / "cut-head.blend", True), lambda: check("dome", tall, True),
+        lambda: tool(root, "blender_review", "sound", "--include", "^Head$", "--exclude-modifier", "^(Outline|Subdivision)$", "--soundness", "--edge-flow", scene=root / "hidden-head.blend"),
+    )
+    assert "HEAD MEASURED" in passed and "eye 44%" in passed, passed
+    assert "The back of the head is cut in at z 0.7" in cut and "HEAD MEASURED" not in cut, cut
+    assert "the dome is too tall for a head" in dome, dome
+    whole = root / "whole.py"
+    whole.write_text("\n".join([
+        "import sys", "from pathlib import Path", "import numpy as np", f"sys.path.insert(0, {str(SCRIPTS)!r})", "from head_check import GROUND", "from sheet_view import pixels",
+        f"picture = pixels(Path({str(root / 'check-dome/head.png')!r}))[..., :3]",
+        "rim = np.concatenate([picture[56, 506 * i + 100 : 506 * i + 500] for i in range(5)])",
+        "assert np.abs(rim - GROUND).max() < 0.02, 'the crown runs out of the picture'",
+    ]), encoding="utf-8")
+    blender(whole)
+    assert not any(sound["totals"][k] for k in FAULTS), sound["totals"]
+
+
 def test_faces(root):
     place = root / "doll"
     shutil.copytree(DOLL, place)
@@ -516,7 +570,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".smoke-") as temporary, ThreadPoolExecutor() as pool:
         jobs = []
         wanted = set(sys.argv[1:])
-        for run in (test_review, test_outline, test_body, test_build, test_angled, test_faces, test_doll, test_dressed):
+        for run in (test_review, test_outline, test_body, test_build, test_angled, test_hidden, test_faces, test_doll, test_dressed):
             if wanted and run.__name__ not in wanted:
                 continue
             folder = Path(temporary) / run.__name__
@@ -525,5 +579,5 @@ if __name__ == "__main__":
         version = [job.result() for job in jobs][0]
     print(
         f"Blender {version} passed stage, mesh, UV, bake mask, quad loop, edge flow, clay, silhouette, parametric body, "
-        "measuring, study, tracing, shape kit, bald head, face mesh, angled pictures, doll, parts beside the sheet, dressed character, overlay, color projection, soundness, bending and source integrity checks."
+        "measuring, study, tracing, shape kit, bald head, hidden lines, face mesh, angled pictures, doll, parts beside the sheet, dressed character, overlay, color projection, soundness, bending and source integrity checks."
     )

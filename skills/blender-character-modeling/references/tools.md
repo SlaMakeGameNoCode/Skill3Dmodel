@@ -29,7 +29,7 @@ Open again before you type their numbers: study/01-head-front.png, study/03-body
 
 ## Set the bald head beside a human one
 
-`head_check.py` opens the file with the bald head, renders it in clay at 0, 20, 40, 60 and 90 degrees above a [human head](parametric-body.md) of the same face height, adds every angled picture from `views.json`, and measures the cheek. [Set it beside a human head](build-parts.md#set-it-beside-a-human-head) tells how to read it.
+`head_check.py` opens the file with the bald head, renders it in clay at 0, 20, 40, 60 and 90 degrees above a [human head](parametric-body.md) of the same face height, adds every angled picture from `views.json`, and measures the skull and the cheek. The red line at 90 degrees is a human skull of the height of yours. [Set it beside a human head](build-parts.md#set-it-beside-a-human-head) tells how to read it.
 
 ```bash
 blender --background --factory-startup --disable-autoexec "$PWD/build-01-head.blend" \
@@ -39,11 +39,14 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-01-head.bl
 
 | Number | Human head | Passes |
 | --- | --- | --- |
+| Height of the eye, from chin to crown | 53%, [drawn 44%](proportions.md#head) | 39% to 57% |
+| Breadth and length of the skull, in shares of its height | 70% and 87% | 60% to 80% and 78% to 95% |
+| How far the back of the head falls short of a human one between the ear lobe and the brow, as a share of its length | | Up to 8% |
 | How far the cheek stands past the eye socket in the outline from 40 degrees, as a share of chin to eye | 2.5% | 1% to 6% |
 | Hollows and ridges, the sharpest inward bend from the eye down to the chin | 0.4 | Up to 1.5 |
 | How much bigger the face is than the drawn `jaw` and `profile` | | Up to 3% of chin to eye |
 
-- `NOT YET` names the number and the rows of the cheek table to change. When the character is meant to differ, such as a gaunt old man, `--explain "his cheeks are sunken in the concept"` accepts it, and the reason reaches the user.
+- `NOT YET` names the number and what to change, such as a row of the cheek table or the nape line. When the character is meant to differ, such as a gaunt old man, `--explain "his cheeks are sunken in the concept"` accepts it, and the reason reaches the user.
 - It also names a lash, a brow or a lid whose outer end runs back along the side of the head. Hair hides that fault later.
 - `--head NAME --levels CHIN,MOUTH,NOSE,EYE,BROW` checks a head that `head(face)` did not build.
 

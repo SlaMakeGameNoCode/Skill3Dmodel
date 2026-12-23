@@ -79,7 +79,8 @@ f.add("Head", head(face), "Skin")
 skin = host(dense_head(face))
 ```
 
-- `Face` takes the curves by [role](outline.md#draw-the-curves-of-the-face) and the hair shell. The skull is human by default and stays `gap` inside the hair. Print `face.report()` and compare with 0.66 for breadth and 0.86 for length. A skull that bulges at the back or towers over the brow makes skin show through the hair later. Stylized eyes often sit lower than human ones, which leaves the skull too short and its breadth above 0.66. Pass `eyes=0.40` to `Face` to put the eye line at 40 percent of the way from chin to crown. The default is 0.45.
+- `Face` takes the curves by [role](outline.md#draw-the-curves-of-the-face) and the hair shell. The skull is human by default and stays `gap` inside the hair. Print `face.report()` and compare with 0.66 to 0.70 for breadth and 0.86 for length. A skull that bulges at the back or towers over the brow makes skin show through the hair later. Pass the `eyes=` that [`proportions.py`](proportions.md) printed: it is how far up from the chin to the crown the eyes sit, 0.44 on average in a drawn girl, 0.47 in a man, 0.40 at the least. The default is 0.45.
+- Ear, nape, throat, jawline and neck that hair covers come from the [`hidden.json`](proportions.md) of the same tool. The nape line runs up to the base of the skull, level with the ear lobe. One that stops lower cuts the back of the head off.
 - `look at the eye` or `the mouth` in the output means that the side view draws it at another depth, which many sheets do. The cheek decides. An eye pulled forward to meet the side view fills its socket and leaves the cheek hollow. Check `axis_x` of both views once, then go on.
 - The drawn profile is the middle line only. Nose and lips stand on it as a narrow ridge, so the face beside them stays flat where the side view shows a muzzle. `nose=0.8` narrows a nose that looks heavy from 40 degrees.
 - Stylized eyes are pieces of their own behind the lid opening: white, iris, pupil, glint, each a plate 1 mm in front of the last on a person-sized figure. Let the white reach 4 mm behind the lids.
@@ -111,6 +112,14 @@ on build-01-head.blend head_check --study "$PWD/study" --out "$PWD/head-01"
 
 **The human head is the measure of form, not of size.** It is wider and flatter in front than a drawn one. When the face comes out big, shrink it by its outline: the check prints how far it stands outside the drawn lines and how far the cheek stands past the eye socket, and the red line shows the rest. Pull in the line or lower the row at that height, and keep the cheek past the socket.
 
+At 90 degrees a red line shows a human skull of the height of yours. Hair hides a wrong skull and the user still sees it: correct it here.
+
+| At 90 degrees you see | Change |
+| --- | --- |
+| The back runs in under the red line on its way to the neck | Run `Nape` up to 0.21 above the chin and 0.67 behind the forehead, in shares of chin to crown |
+| The dome rises high over the brow | A larger `eyes=`, 0.44 for a drawn girl |
+| The back stands far outside the red line | `length=0.86` |
+
 | From 20 to 60 degrees you see | Change |
 | --- | --- |
 | The outline runs straight from the eye to the chin, a triangle | Raise 15 and 30 in `nose` |
@@ -135,6 +144,7 @@ Tips stay narrow and follow the direction of the lock. Fine strands belong to th
 
 - Take the hand from the [parametric body](parametric-body.md): cut it at the wrist, scale it to the drawn length, turn it until the longest finger and the thumb lie on the picture in both views, and bend the fingers by eye.
 - Arms and legs: one section every few centimeters, and three to four rows close together at elbow and knee. Carry each limb a little into the sleeve, skirt or shoe that hides its end.
+- Hips under a skirt, a coat or wide trousers: type the trunk that [`proportions.py`](proportions.md#body) printed, with a waist or a hem the sheet shows pinned by `--at`, and start the legs inside it.
 
 ## Clothes and shoes
 
