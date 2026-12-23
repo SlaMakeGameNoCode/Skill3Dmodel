@@ -157,6 +157,11 @@ class Skull:
     def side(self, spots):
         return self.solve(spots, [1, 2], ((self.side_at - 0.3, self.side_at + 0.3), (0.1, 1)), featured=False, frontal=False)
 
+    def along_skin(self, q, reach):
+        across = np.linspace(q[0], 1, 400)
+        run = distance_along(self(np.stack([across, np.full_like(across, q[1])], axis=1)))
+        return float(np.interp(reach, run, across))
+
     def along_profile(self, low, high, count):
         t = np.linspace(low, high, 600)
         p = self(np.stack([np.zeros_like(t), t], axis=1))[:, 1:]
@@ -474,6 +479,21 @@ def dense_head(face, columns=60, rows=110, **look):
     return cage
 
 
+def border(rows):
+    rows = np.asarray(rows, float)
+    if rows.ndim != 2 or rows.shape[1] != 2 or len(rows) < 2 or not np.isfinite(rows).all():
+        raise ValueError("hairline takes rows [y, z] from the forehead to the nape")
+    ways = np.sign(np.diff(rows[:, 0]))
+    if abs(ways.sum()) == len(ways):
+        rows = rows[np.argsort(rows[:, 0])]
+        return lambda y: monotone(rows[:, 0], rows[:, 1], y)
+    fine = np.concatenate([np.linspace(p, q, 40) for p, q in zip(rows[:-1], rows[1:])])
+    at = np.linspace(rows[:, 0].min(), rows[:, 0].max(), 200)
+    near = 0.75 * (at[1] - at[0]) + np.abs(np.diff(fine[:, 0])).max()
+    top = np.array([fine[np.abs(fine[:, 0] - y) <= near, 1].max() for y in at])
+    return lambda y: np.interp(y, at, top)
+
+
 def scalp(face, gap=0.002, thickness=0.0015, hairline=None, columns=16, rows=12):
     skull = Skull(face.rows)
     low, high = face.ear.min(axis=0), face.ear.max(axis=0)
@@ -486,25 +506,35 @@ def scalp(face, gap=0.002, thickness=0.0015, hairline=None, columns=16, rows=12)
         [high[0] + 0.07 * tall, low[1] + 0.02 * tall],
         [face.back, face.lobe[2] - 0.02 * tall],
     ]
-    line = np.asarray(line if hairline is None else sorted(hairline), float)
+    line = border(line if hairline is None else hairline)
     across = np.linspace(0, 1, 2 * columns + 1)
     v = np.linspace(0, 1, 400)
     start = []
     for u in across:
         p = skull.bare(np.stack([np.full_like(v, u), v], axis=1))
-        above = p[:, 2] - monotone(line[:, 0], line[:, 1], p[:, 1])
+        above = p[:, 2] - line(p[:, 1])
         start.append(v[min(int(np.argmax((above > 0) & (v > skull.v[face.chin_row]))), len(v) - 2)])
-    start = np.array(start)
-    for _ in range(2):
-        start[1:-1] = (start[:-2] + 2 * start[1:-1] + start[2:]) / 4
     share = np.linspace(0, 1, rows + 1)[:, None]
-    q = np.stack([np.broadcast_to(across, (rows + 1, len(across))), start + (skull.end - start) * share], axis=-1)
-    h = 1e-3
-    p = skull.bare(q)
-    normal = np.cross(skull.bare(q + [h, 0]) - skull.bare(q - [h, 0]), skull.bare(q + [0, h]) - skull.bare(q - [0, h]))
-    normal = unit(normal) * np.sign((normal * (p - [0, face.ear_axis, face.brow])).sum())
-    half = p + normal * gap
-    half[:, [0, -1], 0] = 0
+
+    def laid(start):
+        q = np.stack([np.broadcast_to(across, (rows + 1, len(across))), start + (skull.end - start) * share], axis=-1)
+        h = 1e-3
+        p = skull.bare(q)
+        normal = np.cross(skull.bare(q + [h, 0]) - skull.bare(q - [h, 0]), skull.bare(q + [0, h]) - skull.bare(q - [0, h]))
+        normal = unit(normal) * np.sign((normal * (p - [0, face.ear_axis, face.brow])).sum())
+        half = p + normal * gap
+        half[:, [0, -1], 0] = 0
+        return half
+
+    drawn = np.array(start)
+    start = drawn
+    for turn in range(40):
+        near = np.pad(start, 1, mode="edge")
+        start = np.maximum((near[:-2] + 2 * start + near[2:]) / 4, drawn)
+        half = laid(start)
+        angles = corner_angles(np.stack([half[:-1, :-1], half[:-1, 1:], half[1:, 1:], half[1:, :-1]], axis=2).reshape(-1, 4, 3))[0]
+        if turn and np.abs(angles - 90).max() < 65:
+            break
     grid = np.concatenate([half[:, ::-1] * [-1, 1, 1], half[:, 1:-1]], axis=1)
     count = grid.shape[1]
     ids = np.arange(grid.shape[0] * count).reshape(grid.shape[:2])
@@ -570,7 +600,8 @@ def head(face, cells=None, rings=None, **look):
     a0, a1, b0, b1 = count[2], count[3], count[4], count[5]
     c0, c1 = cells["middle"], cells["middle"] + cells["lids"]
     centre = (low + high) / 2
-    ui, uo = skull.front([[low[0] - 0.24 * size[0], centre[1]], [high[0] + 0.26 * size[0], centre[1]]])[:, 0]
+    near, far, corner = skull.front([[low[0] - 0.24 * size[0], centre[1]], [high[0] + 0.26 * size[0], centre[1]], [high[0], centre[1]]])
+    ui, uo = near[0], min(far[0], skull.along_skin(corner, 0.65 * size[0]))
     um = max(ui, float(skull.front([[1.9 * half, level]])[0, 0]))
     share = smooth(v1, v2, v)
     inner = um + (ui - um) * share
@@ -629,8 +660,6 @@ def head(face, cells=None, rings=None, **look):
         lips = net.ring(border, on_face(slit(1, 0.04)), rings["mouth"], 1.3, False)
         if rings["mouth"] > 2:
             net.pin(lips[-2], on_face(slit(1.1, 0.13)))
-        if rings["mouth"] > 3:
-            net.pin(lips[-3], on_face(slit(1.26, 0.32)))
         border = [ids[i, j] for i, j in block(e0, e1, f0, f1)]
         around = skull.bare(np.array([net.q[i] for i in border]))[:, 1:]
         base, rim = match_angles(rounded(root, 1440, True), shape.line, root.mean(axis=0), around)
@@ -643,10 +672,13 @@ def head(face, cells=None, rings=None, **look):
         before = len(grown.points)
         tuck_lids(grown, np.array(lids[-1]), size)
         tuck_mouth(grown, np.array(lips[-1]), half, cells["mouth"], c0)
-        bare = [i for layer in (*lids[-2:], *lips[-2:]) for i in layer] + list(range(before, len(grown.points)))
+        corner = [i for i in lips[-2] if abs(grown.points[i][0]) > 0.6 * half]
+        bare = [i for layer in (*lids[-2:], lips[-1], corner) for i in layer] + list(range(before, len(grown.points)))
         middle = np.flatnonzero(np.abs(grown.points[:, 0]) < 1e-9)
         edge = ids[count[1], :jaw_end].tolist()
-        grown.points = eased(grown.points, grown.faces, [*middle, *lids[-1], *lips[-1]], skull.slide(q, edge))
+        onto, fixed = skull.slide(q, edge), [*middle, *lids[-1], *lips[-1]]
+        loose = {i for layer in (*lids[:-2], *lips[:-2], *roots[:-1]) for i in layer} - {*middle, *edge}
+        grown.points = eased(relaxed(grown.points, grown.faces, sorted(loose), onto), grown.faces, fixed, onto)
         rims = {"eye": lids[-1], "mouth": lips[-1], "ear": roots[-1]}
         return faults(grown.points, grown.faces), (grown, ids[rows], face.top, skull.lean(), bare, rims, edge)
 
@@ -753,15 +785,37 @@ def faults(points, faces, spare=1.0):
     return int(bad.sum()) + len(crossed(points, corners))
 
 
-def eased(points, faces, held, onto, rounds=4):
-    corners, held = np.array(faces), {int(i) for i in held}
+def relaxed(points, faces, loose, onto, rounds=6):
+    corners, points = np.array(faces), points.copy()
+    edges = np.unique(np.sort(np.concatenate([corners[:, [i, (i + 1) % 4]] for i in range(4)]), axis=1), axis=0)
+    count = np.bincount(edges.ravel(), minlength=len(points))[:, None]
     for _ in range(rounds):
-        moved = ease(points, faces, held, onto=onto, slim=8.0)
-        cut = crossed(moved, corners)
-        if not len(cut):
-            return moved
-        held |= {int(i) for i in corners[cut].ravel()}
+        total = np.zeros_like(points)
+        for a, b in (edges.T, edges.T[::-1]):
+            np.add.at(total, a, points[b])
+        goal = (points + total / count) / 2
+        for i in loose:
+            points[i] = onto(i, goal[i][None])[0]
     return points
+
+
+def eased(points, faces, held, onto, rounds=8):
+    corners, held = np.array(faces), {int(i) for i in held}
+    best, start = (faults(points, faces), points), points
+    for _ in range(rounds):
+        moved = ease(start, faces, held, onto=onto, slim=8.0)
+        for share in (0.6, 0.3, 0.0):
+            cut = crossed(moved, corners)
+            if not len(cut):
+                break
+            loose = np.unique(corners[cut])
+            moved[loose] = start[loose] + share * (moved[loose] - start[loose])
+        count = faults(moved, faces)
+        best = (count, moved) if count < best[0] else best
+        if not count or np.allclose(moved, start):
+            break
+        start = moved
+    return best[1]
 
 
 def finish(grown, top_row, top, lean, bare=(), rims=None, firm=()):
@@ -789,7 +843,9 @@ def finish(grown, top_row, top, lean, bare=(), rims=None, firm=()):
     ring = np.concatenate([row, twin[row[-2:0:-1]]])
     order = ring if spin(cage.points[ring]) > 0 else ring[::-1]
     close_top(cage, order.astype(int), top, lean)
-    cage.bare, cage.firm = (sorted({int(i) for i in row} | {int(twin[i]) for i in row}) for row in (bare, firm))
+    cage.bare = sorted({int(i) for i in bare} | {int(twin[i]) for i in bare})
+    held = np.clip((len(firm) - np.arange(len(firm))) / 5, 0, 1)
+    cage.firm = {int(i): float(share) for row in (firm, twin[list(firm)]) for i, share in zip(row, held)}
     for name, rim in (rims or {}).items():
         half = [int(i) for i in rim]
         cage.rims[name] = half + [int(twin[i]) for i in half[-2:0:-1]] if middle[half[0]] else half

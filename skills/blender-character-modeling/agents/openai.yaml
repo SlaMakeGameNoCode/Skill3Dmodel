@@ -1,4 +1,4 @@
 interface:
   display_name: "Blender Character Modeling"
   short_description: "Model and check Blender characters from visual references"
-  default_prompt: "Use $blender-character-modeling to study my references, outline every feature, then build each group of parts against those outlines and verify a detailed, editable Blender character."
+  default_prompt: "Use $blender-character-modeling to study my references, outline every feature, then sculpt the parts by hand against those outlines into a detailed, editable Blender character."

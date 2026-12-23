@@ -9,7 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import array, select_objects
-from outline_match import without_ink
+from overlay import without_ink
 from sheet_view import read_views, save_picture, spread
 from silhouette_check import render_side
 

@@ -15,8 +15,9 @@ class Cage:
     islands: list = field(default_factory=list)
     sharp: list = field(default_factory=list)
     bare: list = field(default_factory=list)
+    ink: list = field(default_factory=list, kw_only=True)
     rims: dict = field(default_factory=dict)
-    firm: list = field(default_factory=list)
+    firm: dict = field(default_factory=dict)
 
 
 def ordered(table, width, label="table"):
@@ -781,7 +782,7 @@ def ball(center, radius, divisions=6):
 def mirrored(cage, own_uvs=False):
     turn = [-1 if own_uvs else 1, 1]
     faces, uvs = [f[::-1] for f in cage.faces], [uv[::-1] * turn for uv in cage.uvs]
-    return Cage(cage.points * [-1, 1, 1], faces, uvs, list(cage.islands), list(cage.sharp), list(cage.bare), dict(cage.rims), list(cage.firm))
+    return Cage(cage.points * [-1, 1, 1], faces, uvs, list(cage.islands), list(cage.sharp), list(cage.bare), dict(cage.rims), dict(cage.firm), ink=list(cage.ink))
 
 
 def lean(corners, normals, most=55.0, slim=None):
@@ -789,6 +790,7 @@ def lean(corners, normals, most=55.0, slim=None):
     size = np.linalg.norm(after, axis=2) * np.linalg.norm(before, axis=2)
     turned = np.degrees(np.arccos(np.clip((after * before).sum(axis=2) / np.maximum(size, 1e-18), -1, 1)))
     own = np.cross(corners[:, 2] - corners[:, 0], corners[:, 3] - corners[:, 1])
+    turned = np.where(np.einsum("nkd,nd->nk", np.cross(after, before), own) < 0, 360 - turned, turned)
     facing = (own * normals).sum(axis=1) / np.maximum(np.linalg.norm(own, axis=1), 1e-18)
     score = (np.maximum(np.abs(turned - 90) - most, 0) ** 2).sum(axis=1) + 4e4 * np.maximum(0.2 - facing, 0) ** 2
     if slim is None:
@@ -896,17 +898,18 @@ def fit_limit(cage, rounds=4, room=0.12):
         np.add.at(up, corners[:, i], flat)
     up /= np.maximum(np.linalg.norm(up, axis=1, keepdims=True), 1e-18)
     lift = np.zeros(len(target))
+    held, share = np.array(list(cage.firm), int), np.array(list(cage.firm.values()), float)
     most = np.full(len(target), room)
-    most[cage.firm] = 3 * room
-    for _ in range(rounds if not cage.firm else 2 * rounds):
+    most[held] = room * (1 + 2 * share)
+    for _ in range(2 * rounds if cage.firm else rounds):
         lift = lift + ((target - limit_positions(target + up * lift[:, None], corners, cage.sharp)) * up).sum(axis=1)
-        exact = lift[cage.firm]
+        exact = lift[held]
         for _ in range(2):
             lift = (lift + around(lift)) / 2
-        lift[cage.firm] = exact
+        lift[held] += share * (exact - lift[held])
         lift = np.clip(lift, -most * near / count, most * near / count)
         lift[list(cage.bare)] = 0
-    return Cage(target + up * lift[:, None], cage.faces, cage.uvs, cage.islands, cage.sharp, cage.bare, cage.rims, cage.firm)
+    return Cage(target + up * lift[:, None], cage.faces, cage.uvs, cage.islands, cage.sharp, cage.bare, cage.rims, cage.firm, ink=cage.ink)
 
 
 def pack(cages, margin=0.004):

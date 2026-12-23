@@ -1,12 +1,13 @@
 import json
+from pathlib import Path
 
 import numpy as np
 
-from inventory import TWIN, Inventory
 from line_art import even, filtered, flowing, nearest, simplified
 from sheet_view import open_study
 
 SNAPS = ("ink", "edge", "light", "outline", "none")
+TWIN = " mirrored"
 
 
 def read_rough(path, sides):
@@ -64,7 +65,7 @@ def calm(values, closed, sigma=5.0):
     return np.convolve(wide, weight / weight.sum(), mode="valid")
 
 
-def snapped(lines, points, kind, closed, corners, reach=2.5):
+def snapped(lines, points, kind, closed, reach=2.5):
     if kind == "none":
         return points, np.zeros(len(points)), np.ones(len(points), dtype=bool)
     way = np.gradient(points, axis=0)
@@ -113,9 +114,7 @@ def along_outline(view, rough, reach=6.0):
             cost = float(np.percentile(gap, 90)) + float(nearest(fine, arc).mean())
             if best is None or cost < best[0]:
                 best = cost, arc
-    if best is None:
-        raise ValueError("the first and the last point of an outline curve lie on the outer contour")
-    return best[1], nearest(fine, best[1])
+    return best and (best[1], nearest(fine, best[1]))
 
 
 def draw_over(view, curves):
@@ -125,15 +124,13 @@ def draw_over(view, curves):
     for name, curve in curves.items():
         rough = np.stack([np.array(view.to_pixel(*p)) - (x0, y0) for p in curve["points"]])
         closed = bool(curve.get("closed"))
-        if curve["snap"] == "outline":
-            try:
-                points, moved = along_outline(view, rough)
-            except ValueError as error:
-                raise ValueError(f"{view.name}/{name}: {error}") from error
+        contour = along_outline(view, rough) if curve["snap"] == "outline" else None
+        if contour:
+            points, moved = contour
             found = np.ones(len(points), dtype=bool)
         else:
-            points, corners = flowing(rough, closed, curve.get("sharp"), 0.5)
-            points, moved, found = snapped(lines, points, curve["snap"], closed, corners)
+            points = flowing(rough, closed, curve.get("sharp"), 0.5)[0]
+            points, moved, found = snapped(lines, points, "edge" if curve["snap"] == "outline" else curve["snap"], closed)
         slim = simplified(points, float(np.clip(0.004 * np.ptp(points, axis=0).max(), 0.015, 0.08)))
         world = [[round(v, 5) for v in view.exact(u + x0, w + y0)] for u, w in slim]
         out[name] = {
@@ -146,87 +143,41 @@ def draw_over(view, curves):
     return out
 
 
-def named(value):
-    return isinstance(value, str) or (isinstance(value, list) and bool(value) and all(isinstance(v, str) for v in value))
-
-
 class Drawing:
     def __init__(self, path):
-        self.path = path
-        with path.open(encoding="utf-8") as fp:
+        self.path = Path(path)
+        with self.path.open(encoding="utf-8") as fp:
             data = json.load(fp)
-        if "inventory" not in data:
-            raise ValueError(f"{path} was drawn without an inventory. Run trace_sheet.py again")
-        self.height, self.views, self.study, self.colors = (data[k] for k in ("height", "views", "study", "colors"))
-        self.inventory = Inventory(data["inventory"], {name: view["view"] for name, view in self.views.items()})
-        self.inventory.adopt(f"{name}/{curve}" for name, view in self.views.items() for curve in view["curves"])
-        if not data["ready"]:
-            left = [f"{len(data[k])} {word}: {', '.join(data[k][:12])}" for k, word in (("missing", "outlines missing"), ("loose", "curves off the drawing")) if data[k]]
-            raise ValueError("Outline the whole character before you build. " + ("; ".join(left) or "Lines between two colors still have no curve") + ". Run trace_sheet.py until it says the drawing is complete")
+        self.height, self.views, self.study = (data[k] for k in ("height", "views", "study"))
 
     def sheets(self):
         return open_study(self.path.parent / self.study)[0]
 
-    def side(self, reference):
-        return self.views[self.entry(reference)[0]]["view"]
-
-    def entry(self, reference):
-        plain = reference.lstrip("-")
-        view, _, name = plain.partition("/")
+    def curve(self, view, name):
         curves = self.views.get(view, {}).get("curves", {})
         if name not in curves:
-            raise ValueError(f"No drawn curve is named {plain!r}. In {view}: {sorted(curves)}")
-        return view, name, curves[name]
+            raise ValueError(f"No curve {name!r} in the view {view!r}. Views: {sorted(self.views)}. Curves: {sorted(curves)}")
+        return curves[name]
 
-    def twin(self, reference):
-        view, name, _ = self.entry(reference)
-        return f"{view}/{name}{TWIN}" if name + TWIN in self.views[view]["curves"] else None
+    def line(self, view, name):
+        return np.array(self.curve(view, name)["points"], float)
 
-    def points(self, reference):
-        points = np.array(self.entry(reference)[2]["points"], float)
-        return points * [-1, 1] if reference.startswith("-") else points
-
-    def reach(self, reference, heights, side):
-        points = self.points(reference)
+    def at(self, view, name, z, pick=0):
+        points = self.line(view, name)
+        if self.curve(view, name)["closed"]:
+            points = np.vstack([points, points[:1]])
         a, b = points[:-1], points[1:]
+        cross = (np.minimum(a[:, 1], b[:, 1]) <= z) & (np.maximum(a[:, 1], b[:, 1]) >= z) & (a[:, 1] != b[:, 1])
+        if not cross.any():
+            raise ValueError(f"{view}/{name} does not reach the height {z}. It runs from {points[:, 1].min():.4f} to {points[:, 1].max():.4f}")
+        a, b = a[cross], b[cross]
+        found = np.sort(a[:, 0] + (z - a[:, 1]) / (b[:, 1] - a[:, 1]) * (b[:, 0] - a[:, 0]))
+        return float(found[pick])
+
+    def rows(self, heights, front, side):
         out = []
         for z in heights:
-            cross = (np.minimum(a[:, 1], b[:, 1]) <= z) & (np.maximum(a[:, 1], b[:, 1]) >= z)
-            if not cross.any():
-                raise ValueError(f"{reference}: the curve does not reach height {z:.4f}")
-            p, q = a[cross], b[cross]
-            rise = q[:, 1] - p[:, 1]
-            flat = np.abs(rise) < 1e-9
-            t = np.where(flat, 0, (z - p[:, 1]) / np.where(flat, 1, rise))
-            values = p[:, 0] + np.clip(t, 0, 1) * (q[:, 0] - p[:, 0])
-            out.append(values.min() if side < 0 else values.max())
-        return np.array(out)
-
-    def table(self, pair, span=None, count=24):
-        if len(pair) != 2 or len({self.side(r) for r in pair}) > 1:
-            raise ValueError(f"{pair}: name the two edges of the part in one view")
-        first, second = (self.points(r)[:, 1] for r in pair)
-        low, high = max(first.min(), second.min()), min(first.max(), second.max())
-        if span:
-            low, high = max(low, span[0]), min(high, span[1])
-        if high <= low:
-            raise ValueError(f"{pair}: the two curves share no height")
-        heights = np.linspace(low + 1e-6, high - 1e-6, count)
-        a, b = self.reach(pair[0], heights, -1), self.reach(pair[1], heights, 1)
-        if np.median(b - a) < 0:
-            a, b = self.reach(pair[1], heights, -1), self.reach(pair[0], heights, 1)
-        return np.stack([heights, a, np.maximum(b, a + 1e-5)], axis=1)
-
-    def limb(self, front, side, count=24):
-        x, y = self.table(front, count=count), self.table(side, count=count)
-        span = max(x[0, 0], y[0, 0]), min(x[-1, 0], y[-1, 0])
-        x, y = self.table(front, span, count)[::-1], self.table(side, span, count)[::-1]
-        path = np.stack([x[:, 1:].mean(axis=1), y[:, 1:].mean(axis=1), x[:, 0]], axis=1)
-        run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
-        way = np.gradient(path, run, axis=0)
-        tables = []
-        for table, axis in ((x, 0), (y, 1)):
-            lean = np.abs(way[:, 2]) / np.maximum(np.hypot(way[:, axis], way[:, 2]), 1e-9)
-            half = (table[:, 2] - table[:, 1]) / 2 * lean
-            tables.append(np.stack([run, -half, half], axis=1))
-        return path, tables[0], tables[1]
+            x = sorted(self.at(*edge, z) for edge in front)
+            y = sorted(self.at(*edge, z) for edge in side)
+            out.append([float(z), *x, *y])
+        return out

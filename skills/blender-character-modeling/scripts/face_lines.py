@@ -5,6 +5,8 @@ from section_loft import distance_along, monotone, turn
 LINES = {"profile", "throat", "nape", "jaw", "jawline", "neck", "eye", "eye_side", "brow", "brow_side", "mouth", "mouth_side", "ear", "ear_front"}
 NEEDED = {"profile", "throat", "jaw", "jawline", "neck", "eye", "mouth", "ear"}
 SOFT = 0.2
+CHEEK = 1.45
+PRESSED = 0.06
 HUMAN = {"eyes": 0.45, "breadth": 0.66, "length": 0.86, "brow": 0.11, "neck": 1.06, "crown": 2.1}
 
 
@@ -52,6 +54,8 @@ class Face:
             line[:, 0] = np.abs(line[:, 0])
         jaw = jaw if jaw[0, 1] < jaw[-1, 1] else jaw[::-1]
         jawline = jawline if jawline[0, 0] < jawline[-1, 0] else jawline[::-1]
+        self.ear, self.ear_front = np.asarray(lines["ear"], float), lines.get("ear_front")
+        jawline = self.before_ear(jawline)
         self.chin = profile[0]
         self.eye = np.asarray(lines["eye"], float).copy()
         self.eye[:, 0] = np.abs(self.eye[:, 0])
@@ -65,7 +69,6 @@ class Face:
         self.mouth_half = float(np.abs(mouth[:, 0]).max())
         self.mouth_level = float(np.interp(0.0, *mouth[np.argsort(mouth[:, 0])].T)) if mouth[:, 0].min() < 0 < mouth[:, 0].max() else float(mouth[np.argmin(np.abs(mouth[:, 0])), 1])
         self.mouth_corner = float(mouth[np.argmax(np.abs(mouth[:, 0])), 1])
-        self.ear, self.ear_front = np.asarray(lines["ear"], float), lines.get("ear_front")
         self.nape = np.asarray(lines["nape"], float) if "nape" in lines else None
         if self.nape is not None:
             self.nape = rising(self.nape[np.argsort(self.nape[:, 1])])
@@ -73,6 +76,17 @@ class Face:
         self.drawn = jaw, jawline, neck, lines
         self.miss = {"eye": np.zeros(2), "brow": np.zeros(1), "mouth": np.zeros(1)}
         self.aim()
+
+    def before_ear(self, jawline):
+        low, high = self.ear[:, 0].min(), self.ear[:, 0].max()
+        end = low + 0.25 * (high - low)
+        past = np.flatnonzero(jawline[:, 0] >= end)
+        if not len(past):
+            return jawline
+        if past[0] < 3:
+            raise ValueError("The jawline has to run from under the chin to the front of the ear lobe")
+        a, b = jawline[past[0] - 1 : past[0] + 1]
+        return np.vstack([jawline[: past[0]], a + (b - a) * (end - a[0]) / (b[0] - a[0])])
 
     def aim(self):
         self.build_skull(*self.drawn)
@@ -103,10 +117,19 @@ class Face:
         self.aim()
 
     def settled(self, surface):
+        deep, spot = max(self.pressed)
+        if deep > PRESSED * self.tall:
+            raise ValueError(
+                f"The hair volume cuts {deep:.4f} into the head at {np.round(spot, 3).tolist()}. Hair lies outside the skull: "
+                "raise, widen or deepen the volume there, give its section a higher power, or lower gap. A design with a smaller skull takes its proportions in human"
+            )
         self.gaps = {name: round(float(np.abs(gap).max()), 4) for name, gap in self.off(surface).items()}
         far = [f"the {name} by {gap}" for name, gap in self.gaps.items() if gap > 0.03 * self.tall]
         if far:
-            raise ValueError(f"No face carries both views: the side view misses the front view at {', '.join(far)}. Check those outlines and axis_x of both views")
+            raise ValueError(
+                f"No face carries both views: the side view misses the front view at {', '.join(far)}. Check those outlines and axis_x of both views. "
+                "When hair covers one end of such a line in one of the views, leave its _side curve out of the head"
+            )
 
     def build_middle(self, profile, throat):
         self.throat = throat
@@ -124,29 +147,23 @@ class Face:
         self.nose_tip = up[tip]
         self.profile = up
 
-    def top_of_hair(self):
-        if self.hair is None:
-            return None
-        return float(self.hair.points[:, 2].max())
-
     def build_skull(self, jaw, jawline, neck, lines):
-        tall = self.eye_level - self.chin[1]
-        top = self.top_of_hair()
-        self.top = self.chin[1] + tall / self.human["eyes"]
-        if top:
-            self.top = min(self.top, top - self.gap)
+        free = self.chin[1] + (self.eye_level - self.chin[1]) / self.human["eyes"]
+        self.top = free if self.hair is None else min(free, float(self.hair.points[:, 2].max()) - self.gap)
         self.tall = self.top - self.chin[1]
         self.brow = self.eye_level + self.human["brow"] * self.tall
         ear_low, ear_high = self.ear.min(axis=0), self.ear.max(axis=0)
         self.ear_axis = float(ear_low[0] + 0.25 * (ear_high[0] - ear_low[0]) + 0.02 * self.tall)
+        self.pressed = [(free - self.top, (0.0, self.ear_axis, self.top))]
         self.lobe = jawline[-1]
         half = self.human["breadth"] / 2 * self.tall
         outline = rising(jaw)
         self.wide = float(self.brow + 0.05 * self.tall)
         if self.hair is not None:
             levels = np.linspace(self.brow, self.wide + 0.1 * self.tall, 5)
-            room = min(self.reach([0, self.ear_axis, z], [1, 0, 0]) for z in levels)
-            half = min(half, room - self.gap)
+            room = min(self.reach([0, self.ear_axis, z], [1, 0, 0]) for z in levels) - self.gap
+            self.pressed.append((half - room, (half, self.ear_axis, self.wide)))
+            half = min(half, room)
         half = max(half, 1.02 * outline[:, 0].max())
         self.half = half
         keep = outline[:, 1] < self.wide - 0.12 * self.tall
@@ -166,7 +183,7 @@ class Face:
             inner, outer = own[:, 0].min(), own[:, 0].max()
             self.eye_power, self.front_eye = wedge([(inner + 0.2 * (outer - inner), first), (outer, last)], *self.rim_at(self.eye_level))
         lips = float(np.interp(self.mouth_level, self.profile[:, 1], self.profile[:, 0]))
-        self.mouth_power = 1.45
+        self.mouth_power = CHEEK
         own, seen = self.corners("mouth")
         if own is not None:
             self.mouth_power, _ = wedge([(self.mouth_half, float((seen - self.miss["mouth"])[0]))], *self.rim_at(self.mouth_level), lips)
@@ -179,7 +196,9 @@ class Face:
             self.brow_power, _ = wedge([(own[0, 0], float((seen - self.miss["brow"])[0]))], *self.rim_at(own[0, 1]), self.front_brow)
         back = self.front_brow + self.human["length"] * self.tall
         if self.hair is not None:
-            back = min(back, self.reach([0, self.ear_axis, self.brow], [0, 1, 0]) + self.ear_axis - self.gap)
+            room = self.reach([0, self.ear_axis, self.brow], [0, 1, 0]) + self.ear_axis - self.gap
+            self.pressed.append((back - room, (0.0, back, self.brow)))
+            back = min(back, room)
         self.back = back
 
     def rim_at(self, z):
@@ -270,17 +289,13 @@ class Face:
         shape = (jaw - jaw[0]) / size
         part = distance_along(jaw) / distance_along(jaw)[-1]
         chin, mouth = self.chin[1], self.mouth_level
-        levels = [*(chin + (mouth - chin) * np.array([0.12, 0.3, 0.52, 0.76, 1.0])), self.nose_low[1]]
-        levels += [(self.nose_low[1] + self.eye_level) / 2, self.eye_level, self.brow]
+        levels = [*(chin + (mouth - chin) * np.array([0.12, 0.3, 0.52, 0.76, 1.0])), *(mouth + (self.eye_level - mouth) * np.array([0.25, 0.5, 0.75, 1.0])), self.brow]
         shares = np.array([(z - chin) / (self.brow - chin) for z in levels])
-        fits = [0, (mouth - chin) / (self.brow - chin), (self.eye_level - chin) / (self.brow - chin), 1]
-        powers = monotone(fits, [self.mouth_power, self.mouth_power, self.eye_power, self.brow_power], shares)
-        for z, share, power in zip(levels, shares, powers):
+        for z, share in zip(levels, shares):
             up = lobe[2] + (self.brow - lobe[2]) * share
             side = [float(self.across(up)), lobe[1] + (self.ear_axis - lobe[1]) * share, up]
             front = float(self.bare(z))
-            arc = oval(side[0], front, side[1], power, 400, SOFT)
-            arc = even(arc, count)
+            arc = self.section(side, front, z, count)
             plain = np.column_stack([arc[:, 0] / side[0], (arc[:, 1] - front) / (side[1] - front)])
             plain = np.column_stack([plain, plain[:, 1]])
             mix = np.clip(share / 0.24, 0, 1)
@@ -326,8 +341,19 @@ class Face:
             deep = (np.array(hit) - p) @ normal
             room = self.gap * float(np.interp(p[1], [self.front_brow, self.ear_axis], [0.25, 1.0]))
             if deep < room:
+                self.pressed.append((room - deep, tuple(p)))
                 out[k] = p - normal * (room - deep) * [0 if p[0] == 0 else 1, 1, 1]
         return out
+
+    def section(self, side, front, z, count):
+        lines = {p: oval(side[0], front, side[1], p, 400, SOFT) for p in {self.mouth_power, max(self.mouth_power, CHEEK), self.eye_power, self.brow_power}}
+        lips, cheek = lines[self.mouth_power], lines[max(self.mouth_power, CHEEK)]
+        away = np.clip((lips[:, 0] / self.mouth_half - 1) / 1.6, 0, 1)
+        lips = lips + (cheek - lips) * (away * away * (3 - 2 * away))[:, None]
+        knots = [(self.mouth_level, lips), (self.eye_level, lines[self.eye_power]), (self.brow, lines[self.brow_power])]
+        (low, first), (high, second) = knots[:2] if z <= self.eye_level else knots[1:]
+        t = np.clip((z - low) / (high - low), 0, 1)
+        return even(first, count) * (1 - t) + even(second, count) * t
 
     def ridge(self, levels, depths):
         up, tall = self.profile, self.tall

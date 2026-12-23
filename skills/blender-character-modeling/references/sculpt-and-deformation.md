@@ -33,7 +33,7 @@ Keep a low-resolution, editable blockout while camera and proportion judgments a
 
 ## Close and join a quad cage
 
-The two layouts that most often look right in a count and wrong in a picture are a **fan that closes an end on one point** and a **latitude-longitude sphere**. The layouts below replace both, keep poles few and put them on calm surfaces. `build_parts.py` builds its parts this way. Read the wireframe against this table, and use it for cages made by hand.
+The two layouts that most often look right in a count and wrong in a picture are a **fan that closes an end on one point** and a **latitude-longitude sphere**. The layouts below replace both, keep poles few and put them on calm surfaces. The functions of `shape_kit.py` build this way. Read every wireframe against this table.
 
 | Place | Loops | Poles |
 | --- | --- | --- |
@@ -49,12 +49,12 @@ The two layouts that most often look right in a count and wrong in a picture are
 | Lock of hair, ribbon end | Long edges from root to tip. Narrow the strip to a few quads, then cap it | One 3-edge pole near a pointed tip |
 | Bead, button, bun | A cube projected onto the round form | Eight 3-edge poles |
 
-- **Light mesh.** Keep at least 3 closed rings round each eye, 3 round the mouth and 2 at the ear root. The build command refuses fewer.
+- **Light mesh.** Keep at least 3 closed rings round each eye, 3 round the mouth and 2 at the ear root.
 - **Growing one form from another.** Remove a patch bounded by existing loops. Give both rings the same vertex count, match vertices by direction from the shared center, then bridge with at least one ring between them.
 - **Slit such as a closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
 - **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
 
-A group of parts is ready for the next one when all of this holds.
+A part is ready to leave when all of this holds.
 
 1. Every face has four sides, no corner is under 20 or over 160 degrees and no quad is longer than 12:1, apart from thin strips you named. The [edge flow audit](tools.md#audit-edge-flow) measures this.
 2. Poles inside the surface have 3 or 5 edges and stay clear of lid lines, lips and folds.

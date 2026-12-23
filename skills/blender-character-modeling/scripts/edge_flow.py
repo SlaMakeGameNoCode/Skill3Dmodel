@@ -13,7 +13,10 @@ def corner_angles(points):
     length = np.linalg.norm(after, axis=2)
     size = length * np.roll(length, 1, axis=1)
     cosine = np.divide((after * before).sum(axis=2), size, out=np.ones_like(size), where=size > 0)
-    return np.degrees(np.arccos(np.clip(cosine, -1, 1))), length
+    angles = np.degrees(np.arccos(np.clip(cosine, -1, 1)))
+    normal = np.cross(points[:, 2] - points[:, 0], points[:, 3] - points[:, 1])
+    hollow = np.einsum("nkd,nd->nk", np.cross(after, before), normal) < 0
+    return np.where(hollow, 360 - angles, angles), length
 
 
 def worst(score, chosen, positions, value):

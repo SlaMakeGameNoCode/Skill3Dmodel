@@ -2,7 +2,7 @@
 
 Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell and a `blender` executable.
 
-For a sheet with front and side views start with [Study and outline a sheet](outline.md) and [Build the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py` and `build_parts.py`. The tools below measure, compare and review whatever the model was built with.
+For a sheet with front and side views start with [Read the picture](outline.md) and [Sculpt the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py`, `shape_kit.py` and `overlay.py`. The tools below measure, compare and review whatever the model was built with.
 
 ## Build an orthographic guide scene
 
@@ -59,6 +59,8 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
 
 ## Compare the outline with a reference view
 
+Run this once in every view when the whole figure stands. While you shape a part, the picture of `overlay.py` is enough.
+
 `silhouette_check.py` renders one orthographic side of the model into the pixel grid of the reference and compares the two outlines. It reads the same JSON as the guide scene. When a turnaround sheet holds several figures, write one JSON per figure with its own `axis_x` and isolate the figure with `--crop`.
 
 ```bash
@@ -80,7 +82,7 @@ Read the output in this order.
 2. **`best_fit`.** The shift and scale of the model's picture that overlap the reference most. If it beats `overlap` by 0.01 or more, the frame is off. Copy its `axis_x` and `ground_y` into the JSON, pass its `height` and run again. Edit geometry only after the frame holds.
 3. **`worst`.** The largest mismatches with their image pixel and model position. `missing` needs more volume there and `extra` needs less.
 
-A side passes when the median in `edge_px` is at most 0.2% of the figure's pixel height and every `worst` entry is corrected or explained, such as two reference views that contradict each other. Inner features and depth along the camera axis need their own checks.
+For scale: a figure sculpted this way, 890 pixels tall, ended at 96 to 97% overlap with a median edge error of 1 pixel. Look at every `worst` entry, correct what the eye confirms and name the rest, such as two reference views that contradict each other. Inner features and depth along the camera axis need their own checks.
 
 ## Reserve and score unseen views
 
@@ -133,7 +135,7 @@ blender --background --factory-startup --disable-autoexec after.blend \
 - Counts distinguish base vertices, polygons and triangles from evaluated geometry at the requested frame. The dependency graph uses viewport modifier settings. Inspect render-only modifiers, subdivision levels, instances, curves, hair systems and exporter triangulation separately. Boundary edges may be intentional openings. Shape key values summarize the current state.
 - If an outline comes from a modifier, try `--exclude-modifier '^Ink'` on a diagnostic run. The script sets the frame first, temporarily mutes matching viewport visibility drivers and verifies the evaluated flags. Inspect `suppressed` and compare triangle counts. The source file stays unchanged. For a separate outline object, use `--exclude` instead.
 - `--clay` produces seven square transparent PNGs with Cycles on CPU. Cameras look from negative Y, positive X with negative Y, positive X, positive Y, negative X, negative X with positive Y, and from above. Lighting turns with the camera. Inspect `framing.possible_crop` when reusing a report. Choose equivalent scene units, object transforms and pose. The tool does not register assets.
-- `--soundness` reports `crossing_pairs`, faces of one connected shell that cut through each other, and `inside_out_shells`, whose faces look inward. Mute an inverted-hull outline with `--exclude-modifier` first, because it is an inside-out shell on purpose. `build_parts.py` names that modifier `Outline`.
+- `--soundness` reports `crossing_pairs`, faces of one connected shell that cut through each other, and `inside_out_shells`, whose faces look inward. Mute an inverted-hull outline with `--exclude-modifier` first, because it is an inside-out shell on purpose. `shape_kit.py` names that modifier `Outline`.
 - Clay uses opaque copies of evaluated meshes. It ignores shaders, alpha cards and shader displacement. Separate accessories, outline geometry and solids before diagnosing anatomy. Also render the matched source camera in the intended material setup.
 
 ### UV overlap within one texture set
@@ -152,7 +154,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ## Audit edge flow
 
-A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run this after every group of parts, before color and before the next group. `build_parts.py` does so by itself and stops on a fault.
+A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run this on each part after its shape holds, before UVs, color and the next part, and once more on the file you deliver.
 
 ```bash
 blender --background --factory-startup --disable-autoexec character.blend \
@@ -163,7 +165,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 - `--edge-flow` measures the base cage of each object. `skewed_quads` have a corner under 20 or over 160 degrees. `stretched_quads` are longer than 12:1. `crowded_quads` have under a tenth of the object's median area, and `crowded_area_percent` is the surface they cover. `poles` counts vertices inside the surface by edge number, leaving out the regular four. `high_poles` have six or more edges. `examples` lists the worst twelve of each with an index and a world position. Totals carry the prefix `flow_`.
 - `openings` lists each open edge with its point count and the number of closed `rings` around it. An eye or a mouth needs at least 3, an ear or an armhole 2.
-- `--wire` draws the evaluated edges on the clay views. Mute the Subdivision modifier by name to see the cage itself. Run the whole character once, then the head, hands and feet alone with `--include`.
+- `--wire` draws the evaluated edges on the clay views. Together with `--edge-flow` it paints quads that are skewed or stretched red, as long as no modifier changes the face count. Mute the Subdivision modifier by name to see the cage itself. Run the whole character once, then the head, hands and feet alone with `--include`.
 
 ![Two cages of the same head](edge-flow.jpg)
 

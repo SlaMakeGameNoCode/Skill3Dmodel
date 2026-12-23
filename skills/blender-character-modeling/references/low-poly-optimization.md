@@ -16,13 +16,13 @@ Present this breakdown first when requested. At a required approval point, stop 
 
 ### Derive LOW from the same parts
 
-A character built with [Build the parts](build-parts.md) gets its LOW from the same file. Put fewer `around`, `rings`, `segments` or `divisions` or a wider `spacing` into the `low` object of each part, set `"low": false` where a texture takes over, and build with `--level both --final`. The script places the rows of an unsmoothed part where its outline bends, checks both versions against the drawing and gives them one UV layout. The light version may miss an outline by twice the limit.
+A character built with a [character script](build-parts.md) gets its LOW from the same numbers. Give every part a second, smaller density: fewer `around`, `along`, `rings`, `rows`, `segments` or `divisions`, or a wider `spacing`, add it with `subdivide=0` to a `Figure(..., name="LOW")`, and leave a part out where a texture takes over. Put the rows where the outline bends. Remove rows until the overlay shows a line lost, then put one back.
 
 ### Bend before you bake
 
 A limb that bends needs its rows spread over the zone where the skin weights change, not gathered at the joint.
 
-- Use four evenly spaced rows centered on the joint. Together they cover about 0.8 of the zone in which the weights blend, or roughly twice the radius of the limb. In `parts.json` this is `"joints": [[position, zone, 4]]`.
+- Use four evenly spaced rows centered on the joint. Together they cover about 0.8 of the zone in which the weights blend, or roughly twice the radius of the limb. In `loft` this is `joints=[[position, zone, 4]]`.
 - [Compare both versions while they bend](tools.md#compare-both-versions-in-motion). On one tested character this spacing cut the gap between LOW and HIGH at the elbow from 22 to 8 mm and at the knee from 42 to 17 mm, at the same triangle count.
 - Build a lining, sleeve or stocking that lies close under a garment from the garment's own vertices, moved inward by a few millimeters, with the same rows, the same diagonals and the same skin weights. Separate rows let the inner layer poke through as soon as the limb bends.
 

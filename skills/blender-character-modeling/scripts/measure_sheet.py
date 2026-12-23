@@ -137,7 +137,7 @@ def write(paint, text, x, y, size, color):
             for j in range(3):
                 if bits >> (2 - j) & 1:
                     a, b = y + i * size, x + (k * 4 + j) * size
-                    paint[max(a, 0) : a + size, max(b, 0) : b + size] = color
+                    paint[max(a, 0) : max(a + size, 0), max(b, 0) : max(b + size, 0)] = color
 
 
 def picture(view, lines, path):

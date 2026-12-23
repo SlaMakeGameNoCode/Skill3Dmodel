@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
@@ -16,8 +17,7 @@ FIXTURE = ROOT / "tests" / "blender_fixture.py"
 BODY = ROOT / "tests" / "blender_body.py"
 OUTLINE = ROOT / "tests" / "blender_outline.py"
 BUILD = ROOT / "tests" / "blender_build.py"
-DOLL = ROOT / "tests" / "blender_doll.py"
-FIGURE = ROOT / "tests" / "blender_figure.py"
+DOLL = SCRIPTS.parent / "references" / "doll"
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
 WEIGHTS = os.environ.get("GNM_BODY_WEIGHTS")
 
@@ -28,7 +28,8 @@ def blender(script, *args, scene=None, fail=False, limit=240):
         cmd.append(str(scene))
     cmd.extend(["--python-exit-code", "1", "--python", str(script), "--", *map(str, args)])
     proc = subprocess.run(
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=limit
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=limit,
+        env={**os.environ, "SKILL": str(SCRIPTS.parent)},
     )
     if fail != (proc.returncode != 0):
         raise RuntimeError(f"Unexpected Blender status {proc.returncode}\n{proc.stdout[-4000:]}")
@@ -284,65 +285,50 @@ def test_build(root):
     tool(root, "bend_check", "unasked", "--high", "High", "--low", "Even", scene=stage, fail=True)
 
 
-def test_figure(root):
-    study, trace, build = (SCRIPTS / f"{name}.py" for name in ("study_sheet", "trace_sheet", "build_parts"))
-    model = root / "doll.blend"
-
-    def traced(name, curves):
-        blender(trace, "--study", root / "study", "--inventory", root / "inventory.json", "--curves", root / curves, "--out", root / name)
-        return json.loads((root / name / "curves.json").read_text(encoding="utf-8"))["ready"]
-
-    def stopped(name, parts, *words):
-        said = blender(build, "--parts", root / parts, "--out", root / f"{name}.blend", fail=True)
-        for word in words:
-            assert word in said, (name, word, said[-3000:])
-
-    def held(level, view, floor, drift):
-        scope = ["--study", root / "study", "--view", view, "--collection", level]
-        found = tool(root, "silhouette_check", f"{level}-{view}", *scope, scene=model)
-        assert found["overlap"] > floor and max(map(abs, found["best_fit"]["shift_px"])) <= drift, (level, view, found["overlap"], found["best_fit"])
-
-    def reviewed(level):
-        options = ["--collection", level, "--soundness", "--edge-flow", "--uv-domain", "^Dress$"]
-        options += ["--exclude-modifier", "^Outline$"] if level == "HIGH" else []
-        found = tool(root, "blender_review", f"reviewed-{level}", *options, scene=model)
-        faults = {k: found["totals"][k] for k in ("flow_other_faces", "flow_high_poles", "flow_skewed_quads", "flow_stretched_quads", "crossing_pairs", "inside_out_shells")}
-        assert not any(faults.values()) and found["uv_overlap"]["positive_area_pairs"] == 0, (level, faults, found["uv_overlap"])
-
-    def painted():
-        options = ["--views", root / "views.json", "--height", "1", "--size", "512", "--collection", "HIGH", "--include", "^Dress$"]
-        tool(root, "project_colors", "painted", *options, "--save", root / "painted.blend", scene=model)
-        tool(root, "project_colors", "painted", *options, scene=model, fail=True)
-        blender(FIGURE, "tools", root, SCRIPTS, scene=root / "painted.blend")
-
-    blender(DOLL, root, SCRIPTS)
-    together(
-        lambda: blender(FIGURE, "views", root, SCRIPTS),
-        lambda: blender(study, "--views", root / "views.json", "--height", "1", "--out", root / "study"),
-    )
-    blender(FIGURE, "drawing", root, SCRIPTS)
-    ready = together(
-        lambda: traced("drawn", "rough.json"),
-        lambda: traced("drawn-face", "rough-face.json"),
-        lambda: tool(root, "measure_sheet", "measured", "--study", root / "study", "--view", "front", "--rows", "350:426:6", "--trace", "Dress", "210"),
-    )
-    assert ready[:2] == [True, False]
-    blender(FIGURE, "parts", root, SCRIPTS)
-    together(
-        lambda: stopped("early", "early.json", "Outline the whole character before you build", "outlines missing"),
-        lambda: stopped("unread", "parts.json", "face: the mesh is new", "Stopped after the face", "Not built: Hair cap"),
-        lambda: stopped("flawed", "flawed.json", "Lash leaves side/Lash", "Splinter: 2 quads over 12 times longer than wide", "face: no part follows Brow", "Stopped after the face"),
-        lambda: blender(build, "--parts", root / "noted.json", "--level", "both", "--final", "--out", model, limit=600),
-    )
+def test_doll(root):
+    place, model, painted = root / "doll", root / "doll.blend", root / "painted.blend"
+    shutil.copytree(DOLL, place)
+    drawing = place / "drawing/curves.json"
+    blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--out", place / "study")
+    trace = ["--study", place / "study", "--curves", place / "curves.json", "--close", "front,0,0.1,0.78,0.88,0.01"]
+    said = blender(SCRIPTS / "trace_sheet.py", *trace, "--out", drawing.parent)
+    assert "look at" not in said and said.count("no curve near") == 1, said
+    assert {p.name for p in drawing.parent.iterdir()} == {"front.png", "side.png", "back.png", "close-1-front.png", "curves.json"}
+    faceless = json.loads((place / "curves.json").read_text(encoding="utf-8"))
+    del faceless["front"]["Lash"], faceless["front"]["Brow"]
+    faceless["front"]["Neck"]["points"] = [[0.30, 0.67], [0.31, 0.70]]
+    (place / "faceless.json").write_text(json.dumps(faceless), encoding="utf-8")
+    said = blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "faceless.json", "--out", place / "faceless")
+    assert "look at Neck" in said and said.count("no curve near") > 2, said
+    blender(place / "doll.py", drawing, model)
+    blender(place / "doll.py", drawing, model, fail=True)
     saved = digest(model)
-    blender(build, "--parts", root / "noted.json", "--out", model, fail=True)
-    together(
-        lambda: blender(FIGURE, "same", root, SCRIPTS, SCRIPTS.parent / "references" / "doll"),
-        lambda: blender(FIGURE, "judge", root, SCRIPTS, scene=model),
-        *(lambda level=level, view=view, floor=floor, drift=drift: held(level, view, floor, drift) for level, floor, drift in (("HIGH", 0.975, 0), ("LOW", 0.955, 2)) for view in ("front", "side")),
-        *(lambda level=level: reviewed(level) for level in ("HIGH", "LOW")),
-        painted,
-    )
+    study = ["--study", place / "study"]
+
+    def look():
+        out = root / "look"
+        options = ["--curves", drawing, "--close", "front,-0.14,0.14,0.68,1.01", "--close", "45,-0.15,0.15,0.68,1.01"]
+        blender(SCRIPTS / "overlay.py", *study, *options, "--out", out, scene=model)
+        names = {"front.png", "side.png", "back.png", "turned.png", "close-1-front.png", "close-2-turned-45.png"}
+        assert {p.name for p in out.iterdir()} == names
+        blender(SCRIPTS / "overlay.py", *study, "--close", "left,0,1,0,1", "--out", root / "lost", scene=model, fail=True)
+        assert not (root / "lost").exists()
+
+    def matched(view):
+        found = tool(root, "silhouette_check", f"matched-{view}", *study, "--view", view, scene=model)
+        assert found["overlap"] > 0.98 and found["best_fit"]["shift_px"] == [0, 0], (view, found["overlap"], found["best_fit"])
+
+    def audited():
+        options = ["--exclude-modifier", "^(Outline|Subdivision)$", "--soundness", "--edge-flow", "--clay", "--wire", "--size", "128", "--uv-domain", "^Dress$"]
+        found = tool(root, "blender_review", "audited", *options, scene=model)
+        faults = ("flow_other_faces", "flow_high_poles", "flow_skewed_quads", "flow_stretched_quads", "crossing_pairs", "inside_out_shells")
+        assert not any(found["totals"][k] for k in faults) and found["uv_overlap"]["positive_area_pairs"] == 0, found["totals"]
+
+    def projected():
+        options = ["--views", place / "views.json", "--height", "1", "--size", "256", "--collection", "HIGH", "--include", "^Dress$", "--save", painted]
+        assert set(tool(root, "project_colors", "projected", *options, scene=model)["textures"]) == {"Dress"} and painted.exists()
+
+    together(look, audited, projected, lambda: matched("front"), lambda: matched("side"))
     assert digest(model) == saved
 
 
@@ -351,12 +337,12 @@ if __name__ == "__main__":
         raise SystemExit("Run tests with Python assertions enabled.")
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".smoke-") as temporary, ThreadPoolExecutor() as pool:
         jobs = []
-        for run in (test_review, test_outline, test_body, test_build, test_figure):
+        for run in (test_review, test_outline, test_body, test_build, test_doll):
             folder = Path(temporary) / run.__name__
             folder.mkdir()
             jobs.append(pool.submit(run, folder))
         version = [job.result() for job in jobs][0]
     print(
         f"Blender {version} passed stage, mesh, UV, bake mask, quad loop, edge flow, clay, silhouette, parametric body, "
-        "measuring, study, tracing, part building, outline match, mesh faults, color projection, soundness, bending and source integrity checks."
+        "measuring, study, tracing, shape kit, doll, overlay, color projection, soundness, bending and source integrity checks."
     )

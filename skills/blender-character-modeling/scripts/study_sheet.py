@@ -107,7 +107,7 @@ def tiles(view, low, high):
     return out
 
 
-def paint(view, curves, zoom, box=None, lines=True):
+def paint(view, curves, zoom, box=None, lines=True, detected=True):
     x0, y0, x1, y1 = view.box
     a, b, c, d = box or (0, 0, x1 - x0, y1 - y0)
     base = np.clip(enlarged(view.picture[b:d, a:c, :3], zoom), 0, 1)
@@ -115,7 +115,7 @@ def paint(view, curves, zoom, box=None, lines=True):
         return base
     base = base * 0.6 + 0.4
     thick = max(1, round(zoom / 4))
-    for kind, points in sorted(view.drawing(), key=lambda line: line[0] == "outline"):
+    for kind, points in sorted(view.drawing(), key=lambda line: line[0] == "outline") if detected else ():
         draw(base, (points - (a, b)) * zoom, RED if kind == "outline" else BLUE, thick + (kind == "outline"))
     for number, (name, curve) in enumerate(curves.items(), 1):
         points = np.array([view.to_pixel(*p) for p in curve["points"]]) - (x0 + a, y0 + b)
@@ -195,7 +195,7 @@ def main():
         fp.write("\n")
     print(json.dumps({"shared_landmarks_differ_by": marks, "notes": notes}, ensure_ascii=False))
     print(f"Check that the red line runs around the whole figure in {', '.join(f'outline-{view.name}.png' for view in views)}.")
-    print(f"Then look at all {len(made)} close-ups and write the inventory: " + ", ".join(made))
+    print(f"Then look at all {len(made)} close-ups and list every item in them: " + ", ".join(made))
 
 
 if __name__ == "__main__":

@@ -1,62 +1,79 @@
 ---
 name: blender-character-modeling
-description: Build detailed, editable characters in Blender from reference images, turnarounds or video. A new character starts with a study of the picture and an outline of every feature, then is modeled part by part against those outlines. Also use for targeted mesh corrections, anatomy and pose review, requested high-to-low retopology, UVs, baking and export checks.
+description: Model detailed, editable characters in Blender from a reference picture, turnaround or video, in the order study, outline, face, hair, body, clothes, accessories. Use when asked to model a character ("dựng nhân vật 3D theo ảnh", "làm model theo turnaround"), to correct or review a character's mesh, anatomy or pose, and for requested high-to-low retopology, UVs, baking and export checks.
 ---
 
 # Blender character modeling
 
-**When the user says “dựng theo ảnh” or “model this character from the image”, start at Phase 1 and build the detailed character (HIGH) through Phase 3.** Work in this order every time: study the picture, outline every item on it, then model one group of parts at a time and match it to its outlines and audit its mesh before starting the next. Skip Phase 4 unless the user requests optimization, retopology or a LOW deliverable. Complete the relevant surface and delivery work for the requested model. Do not ask for a triangle budget just to start.
+**Read the picture, sculpt by hand, look, nudge, move on.** Every shape is a short list of numbers read off the picture and typed into a script written for this one character. Build the part, lay the drawn lines over it, change the numbers where the two part, check its mesh, start the next part.
+
+- **One or two nudges per part.** What is still off after that goes on a **leftover list** and waits for the whole figure, where a mistake shows best beside its neighbors.
+- **The eye decides.** The bundled scripts measure, draw over pictures and build quads. Judging a shape and choosing the next number stays with you. When a line misses, change the number you typed. Writing a program that searches for the numbers, or holding the next part back until a score passes, costs hours and ends in the same place.
+- **The whole figure stands early.** In the run this order comes from, the picture was read after 7 minutes, the bald head stood after 17, the hair after 30 and the whole dressed figure after 47. Folds, colors, the measured comparison and repairs followed.
 
 ## Choose the starting point
 
-- **New character from a turnaround, or from front and side drawings.** Run every phase with the commands in [Study and outline a sheet](references/outline.md) and [Build the parts](references/build-parts.md). A command that finds a step incomplete refuses to continue. Settle its complaint in the drawing or in the part, and leave the check as it is.
-- **New character from one illustration, a photograph or footage.** Match camera and pose first with [Reference fitting](references/reference-fitting.md). Then keep the order of Phases 1 to 3 by hand: list the items, trace each over the picture, and compare each group in the source camera before the next.
-- **Existing character.** Inspect the actual file and establish its role. For an optimization request, a verified detailed source can satisfy Phases 1 to 3. For a review, rank findings. For a local repair, change only the affected region. For UV-only work, preserve geometry and animation.
-- **Resume.** Check saved work for this character and continue at the first unfinished requested step. Treat bundled examples and unrelated scene meshes as references. Honor requested stopping points. A continuous run keeps the checks without adding approval pauses.
+- **New character from a turnaround, or from front and side drawings.** Run Phases 1 to 3 with the commands in [Read the picture](references/outline.md) and [Sculpt the parts](references/build-parts.md).
+- **New character from one illustration, a photograph or footage.** Match camera and pose first with [Reference fitting](references/reference-fitting.md). Then keep the same order, with every overlay in the source camera.
+- **Existing character.** Inspect the actual file and establish its role. For an optimization request, a verified detailed source stands in for Phases 1 to 3. For a review, rank findings. For a local repair, change only the affected region. For UV-only work, preserve geometry and animation.
+- **Resume.** Check saved work for this character and continue at the first unfinished requested step. Treat bundled examples and unrelated scene meshes as references. Honor requested stopping points.
 
-Record a requested budget or game LOD as a delivery constraint and defer LOW construction until the source is ready. If the user explicitly requests direct low-poly modeling without HIGH, outline the design first, then build to that target without assuming a bake source.
+Build the detailed character (HIGH) first, also when the request names a triangle budget: record the budget and defer it to Phase 4. Skip Phase 4 unless the user asks for optimization, retopology or a LOW deliverable. If the user explicitly wants direct low-poly modeling without HIGH, study and outline the design, then sculpt to that target.
 
 Match the user's language. Build the actual asset when asked to model.
 
 ## Phase 1 — Study the picture
 
-1. **Identify the subject and output.** Distinguish design, style and topology references. A video of another character can demonstrate technique without defining the target proportions. Resolve the pose and whether the user needs a still, an editable model or a deformable asset. Identify what must survive, such as a rig, shape keys or painted UVs. Use reversible assumptions for unspecified details and disclose them at delivery.
-2. **Protect inputs.** Use a versioned file, new scene or isolated collection. Preserve source meshes, transforms, materials, UVs and rig. Save a baseline for revisions.
-3. **Look and measure.** Put every view in one frame, open every close-up from head to sole, and read positions and colors as numbers. List every item, how it is attached and what covers it. This phase is done when the views agree on their shared landmarks, every close-up has been opened and everything seen in them is on the list. Mark what is observed and what is inferred.
+1. **Identify the subject and output.** Distinguish design, style and topology references. Resolve the pose and whether the user needs a still, an editable model or a deformable asset. Identify what must survive, such as a rig, shape keys or painted UVs. Use reversible assumptions for unspecified details and disclose them at delivery.
+2. **Protect inputs.** Work in a new file and give every attempt its own name. Preserve source meshes, transforms, materials, UVs and rig.
+3. **Look at every area enlarged 4 to 7 times**, from head to sole, front first, then side, then back, hands and shoes on their own. Write the list of items: what it is, how it is attached, what lies under it.
+4. **Read the numbers.** Hold all views to one center line, top and ground. Then print the picture row by row as text, from which column to which column it is hair, skin or cloth, and read the plain color of every item.
+
+The study is done when the views agree on their shared landmarks, every close-up has been opened and everything seen in them is on the list, marked as observed or inferred.
 
 ## Phase 2 — Outline every item
 
-4. **Draw over the picture in one order: outer contour, face, hair, body, clothes, accessories.** Eyes, irises, lashes, brows, nose, lips and ears are outlined before any lock of hair. Each item gets its own closed or open curve in every view that shows it.
-5. **Check the outlines on the original picture.** Compare each one at close range. This phase is done when every item on the list has its outlines, every border between two colors has an owner and the curves lie on the drawn lines. Show the user the outlines over the picture.
+5. **Draw over the picture in one order: outer contour, face, hair, body, clothes, accessories.** Eyes, irises, lashes, brows, nose, lips and ears are drawn before any lock of hair. Each item gets its own curve in every view that shows it.
+6. **Check the curves on the original picture**, enlarged, area by area. Correct every curve that lies beside its line.
 
-## Phase 3 — Model against the outlines
+This phase is done when every item on the list has its outline and each one has been compared with the line under it. Show the user the outlines over the picture before you build.
 
-6. **Skull and face.** Build the bald head first. Its breadth, length and crown follow human proportions inside the hair volume, and the drawn profile, jaw, neck, eyes, brows, mouth and ears decide the rest. Show the user the bald head, then the same views with hair.
-7. **One group at a time: face, hair, body, clothes, accessories.** For each group lay the outlines over the model in every view, audit the mesh from several angles, and write down what the edge loops follow. Start the next group once both are good. Color comes after shape and mesh. Follow [Sculpt and deformation](references/sculpt-and-deformation.md) for anatomy and loops, and [Parametric body](references/parametric-body.md) for hands, feet, bare limbs or a body under clothing.
-8. **Validate HIGH.** Compare the whole outline and every area with each view, then inspect both front three-quarter, rear three-quarter and top views that the picture leaves out. This phase is done when every item is built, every outline is matched, the [edge flow audit](references/tools.md#audit-edge-flow) passes and each remaining difference is named with its reason. Preserve the detailed mesh in a saved file or collection with comparison views.
+## Phase 3 — Sculpt
+
+Work from the inside out, because hair needs the skull under it and cloth needs the body under it. For every part: type its numbers, build, lay the outlines over it, nudge once or twice, then [read its wireframe](references/tools.md#audit-edge-flow) and repair its loops before the next part. Loops are cheapest to change here, before UVs, colors and fifteen parts built the same way.
+
+7. **Bald head.** Skull, jaw, neck and ears, then eyes, lids, brows, nose and lips. The skull follows human proportions, about 0.66 of its height wide and 0.86 long, and sits inside the hair with an even gap. Show the user the bald head from the front, side and three-quarter.
+8. **Hair.** A shell around the skull first, then locks laid on it from root to tip.
+9. **Hands, arms, legs.** Hands come from the [parametric body](references/parametric-body.md) or an existing quad hand, scaled to the measured length.
+10. **Clothes, from the skin outward**, one part per layer, then shoes, trim and accessories.
+11. **Whole figure.** Set it beside the reference in every view and turn it to the four three-quarter sides that the picture leaves out. Show the user. Write the leftover list from what you see, then settle the list in one pass over all parts.
+12. **Colors and folds.** Flat colors from the picture, light that turns with the camera, then folds and shading projected from the reference onto the cloth.
+13. **Final check of HIGH.** Audit the edge flow of the whole figure on the saved file. Measure the [outline](references/tools.md#compare-the-outline-with-a-reference-view) once in every view, correct what stands out, and name the differences that remain with their reasons.
+
+HIGH is done when every item on the list is built, the wireframe of every part has been looked at, and the user has seen the overlay, the wireframe and the turned views. Follow [Sculpt and deformation](references/sculpt-and-deformation.md) for anatomy and loops. Preserve the detailed mesh in a saved file or collection with comparison views.
 
 ## Phase 4 — Optimize only when requested
 
 Before a **HIGH → LOW** conversion, identify the actual detailed source for this character by file or collection and check it against the reference or intended pose. If it is missing during a new build, finish Phase 3 first. If the user asked to optimize an existing model and the source is unavailable, request that model. A picture, guide scene or rough blockout alone cannot establish a bake source.
 
-9. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
-10. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
-11. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Pass the [edge flow audit](references/tools.md#audit-edge-flow). Save the quad master before splitting faces.
-12. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. Fix clipping, volume loss and shading breaks before final UVs.
+14. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
+15. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
+16. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Pass the [edge flow audit](references/tools.md#audit-edge-flow). Save the quad master before splitting faces.
+17. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. Fix clipping, volume loss and shading breaks before final UVs.
 
 ## Phase 5 — Surface the requested model
 
 Work on the mesh the user asked to receive. If it needs motion and Phase 4 was skipped, test deformation on that mesh before final UVs.
 
-13. **Normals.** Check smoothing and sharp edges. For LOW, verify any transferred normals against HIGH.
-14. **UVs.** Follow [Surfacing and delivery](references/surfacing-and-delivery.md) for texture sets, seams, texel density, distortion, overlap and mip padding. Respect existing paint and UV requirements.
-15. **Delivery triangles when needed.** Keep the editable master. Apply the requested diagonal convention on the delivery copy and recheck corner UVs and normals.
-16. **Texture and shade.** Paint or set up the requested materials. For high-to-low baking, align verified donor and receiver copies, bake against the final split, check for projection misses before padding and inspect color, normals and outlines separately.
+18. **Normals.** Check smoothing and sharp edges. For LOW, verify any transferred normals against HIGH.
+19. **UVs.** Follow [Surfacing and delivery](references/surfacing-and-delivery.md) for texture sets, seams, texel density, distortion, overlap and mip padding. Respect existing paint and UV requirements.
+20. **Delivery triangles when needed.** Keep the editable master. Apply the requested diagonal convention on the delivery copy and recheck corner UVs and normals.
+21. **Texture and shade.** Paint or set up the requested materials. For high-to-low baking, align verified donor and receiver copies, bake against the final split, check for projection misses before padding and inspect color, normals and outlines separately.
 
 ## Phase 6 — Verify and deliver
 
-17. **Review the result.** Compare final views with the design, including any corrected regions. Recheck silhouette, details, seams and required poses.
-18. **Reopen and export.** Reopen the saved asset and reimport requested exchange files into a clean scene. Compare scale, materials, texture dependencies, rig, morphs, vertex order where required and actual triangle counts per requested LOD.
+22. **Review the result.** Compare final views with the design, including any corrected regions. Recheck silhouette, details, seams and required poses.
+23. **Reopen and export.** Reopen the saved asset and reimport requested exchange files into a clean scene. Compare scale, materials, texture dependencies, rig, morphs, vertex order where required and actual triangle counts per requested LOD.
 
 ## Diagnose a revision
 
@@ -68,24 +85,24 @@ For a static reference, rotations you create reveal inconsistencies but cannot v
 
 ## Tools
 
-Resolve paths relative to this skill's directory. Four scripts carry Phases 1 to 3 for a sheet with front and side views. The [doll](references/doll/) is a small finished example of their files.
+Resolve paths relative to this skill's directory. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it.
 
-- `scripts/study_sheet.py` separates the figures, holds the views to one scale and center line and writes the close-ups and the outer contours.
+- `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame and writes the close-ups.
 - `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.
-- `scripts/trace_sheet.py` pulls rough points onto the drawn lines and refuses a drawing with missing or loose outlines.
-- `scripts/build_parts.py` builds quad parts from the outlines group by group, overlays each on every view, audits its mesh and stops at the first fault.
+- `scripts/trace_sheet.py` lays your curves over the picture, pulls them onto the drawn lines beside them and shows them enlarged.
+- `scripts/shape_kit.py` is the import for a character script: quad heads, locks, tubes, cloth, plates, trim, materials and saving.
+- `scripts/overlay.py` shows the reference, the model and your outlines over the model, plus the model from its turned sides.
 
 The [tool guide](references/tools.md) gives commands, input formats and limitations of the others.
 
-- `scripts/project_colors.py` bakes the colors of the reference views onto the finished model. `scripts/bend_check.py` compares how a detailed and a light mesh hold their shape at bent joints.
-- `scripts/reference_stage.py` builds an editable Blender reference stage from manually recorded landmarks, with optional packed image empties and orthographic cameras.
-- `scripts/silhouette_check.py` compares one side of the model with a reference image in its own pixels. It tells a framing error from a shape error and lists where the outlines differ.
-- `scripts/view_checks.py` reserves contiguous frame ranges and scores matched contour samples or per-frame mean absolute errors with point weighting.
-- `scripts/quad_loops.py` builds reusable quad rings, capped orbs and tubes with predictable face counts.
-- `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download. [Parametric body](references/parametric-body.md) has the commands.
-- `scripts/blender_review.py` inspects a scene without saving it, tests UV overlap, and optionally renders matched clay views. Use `--edge-flow` with `--wire` to judge a cage, `--target-tris` for per-mesh counts and topology checks, `--soundness` for crossing or inverted shells, or `--bake-mask` with a UV domain to locate projection misses.
+- `scripts/blender_review.py` inspects a scene without saving it: edge flow, crossing shells, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
+- `scripts/silhouette_check.py` compares one side of the model with a reference image in its own pixels and tells a framing error from a shape error.
+- `scripts/project_colors.py` projects the colors of the reference views onto the finished model.
+- `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download.
+- `scripts/bend_check.py` compares how a detailed and a light mesh hold their shape at bent joints. `scripts/quad_loops.py` builds quad rings, capped orbs and tubes with predictable face counts.
+- `scripts/reference_stage.py` builds an editable Blender reference stage from recorded landmarks. `scripts/view_checks.py` reserves frame ranges of footage and scores contour samples.
 
-Use Blender directly or through an available Blender integration. When an integration is unavailable, use a background Blender process if installed. Keep untrusted scene auto-execution off. Start unusually heavy work with a small preview and use CPU rendering if the graphics driver is unreliable. Run one GPU-rendering Blender process at a time. Several at once can hang the driver and freeze the user's desktop.
+Use Blender directly or through an available Blender integration. When an integration is unavailable, use a background Blender process if installed. Keep untrusted scene auto-execution off. Render on the CPU, and run one GPU-rendering Blender process at a time. Several at once can hang the driver and freeze the user's desktop.
 
 ## Handoff
 

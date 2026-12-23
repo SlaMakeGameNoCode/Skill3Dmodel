@@ -1,8 +1,8 @@
 # Blender Character Modeling
 
-A Codex skill for building, optimizing and revising editable 3D characters in Blender. It covers single-image blockouts, turnaround matching, turntable analysis, sculpting, quad retopology, UV repair, high-to-low baking, stylized shading and deformation checks.
+A Claude Code and Codex skill for building, optimizing and revising editable 3D characters in Blender. It covers single-image blockouts, turnaround matching, turntable analysis, sculpting, quad retopology, UV repair, high-to-low baking, stylized shading and deformation checks.
 
-A new character is drawn before it is modeled. The skill studies the picture, outlines every feature on it, then builds one group of parts at a time. Each group has to match its outlines and pass a mesh audit before the next one starts.
+A new character is drawn before it is modeled. The skill studies the picture, outlines every feature on it, then sculpts one part at a time by hand: read the numbers off the picture, type them, look, nudge once or twice, check the mesh, move on. The whole figure stands early and is corrected as a whole.
 
 The workflow separates camera and pose errors from anatomy, hair volume, clothing thickness and shading. It records which features are visible, which come from a reference mesh and which require a design decision. A single image leaves hidden surfaces uncertain.
 
@@ -20,20 +20,19 @@ The order is always the same. Study the picture, outline the outer contour, face
 
 For a full HIGH → LOW build, the order is **1. Study → 2. Outline → 3. Detailed model → 4. Optimization → 5. Surfacing → 6. Delivery**. Phase 4 applies when the request includes an optimized mesh. A supplied detailed model can satisfy Phases 1 to 3 once inspected. Reference images, example meshes and the numbers in this README never select Phase 4 by themselves.
 
-## From a turnaround to a matched model
+## From a turnaround to a model
 
 ![Sheet, outlines, skull and face mesh, model, and outlines over the model](skills/blender-character-modeling/references/doll-steps.jpg)
 
-Front and side drawings run through three commands. Each one stops at the first thing that is wrong and says where.
+| Step | What happens |
+| --- | --- |
+| Study | Every area enlarged, a list of all items, the picture read row by row as numbers, all views on one frame |
+| Outline | A curve round every item, laid over the original picture: outer contour, face, hair, body, clothes, accessories |
+| Sculpt | Bald head, hair, limbs, clothes from the skin outward, accessories. Each part is typed as a few sections, laid under its outlines, nudged and checked as a wireframe |
+| Whole figure | Beside the reference in every view and from four sides the picture leaves out. What is still off is corrected in one pass |
+| Finish | Colors, projected folds, one measured comparison and a last mesh audit |
 
-| Step | Command | It stops at |
-| --- | --- | --- |
-| Study | `study_sheet.py` | Views that disagree on scale, center line or a shared landmark |
-| Outline | `trace_sheet.py` | An item without outlines, a curve off its line, a border between two colors that nobody drew, hair before the face is complete |
-| Build | `build_parts.py` | A line missed by more than 0.2% of the figure's height, skewed or crossing faces, a mesh whose wireframe nobody has described |
-| Finish | `build_parts.py --final` | An item nobody built, a part hidden behind another one, an outline or area that differs from a view, a color that differs from the picture |
-
-[Study and outline a sheet](skills/blender-character-modeling/references/outline.md) and [Build the parts](skills/blender-character-modeling/references/build-parts.md) explain the files. The [doll](skills/blender-character-modeling/references/doll/) in the picture is a complete example that passes every command.
+[Read the picture](skills/blender-character-modeling/references/outline.md) and [Sculpt the parts](skills/blender-character-modeling/references/build-parts.md) explain the work. The [doll](skills/blender-character-modeling/references/doll/) in the picture is a complete example: a sheet, its curves and a script of about 90 lines.
 
 ## Reference pack · Ren and Koharu
 
@@ -43,28 +42,28 @@ The installation below includes the Jade Guardian example. Clone the repository 
 
 ## Install
 
-From Codex with the skill installer available, use this request.
+Copy the skill directory from a clone. For Claude Code use `~/.claude/skills`, for Codex `~/.codex/skills`. This POSIX shell example preserves any existing installation.
+
+```bash
+git clone https://github.com/SlaMakeGameNoCode/Skill3Dmodel.git
+cd Skill3Dmodel
+for dest in "$HOME/.claude/skills" "${CODEX_HOME:-$HOME/.codex}/skills"; do
+  mkdir -p "$dest"
+  if [ ! -e "$dest/blender-character-modeling" ] && [ ! -L "$dest/blender-character-modeling" ]; then
+    cp -R skills/blender-character-modeling "$dest/"
+  else
+    echo "Existing skill preserved in $dest. Compare the two directories before updating."
+  fi
+done
+```
+
+Codex with the skill installer available can also take this request.
 
 ```text
 $skill-installer Install https://github.com/SlaMakeGameNoCode/Skill3Dmodel/tree/main/skills/blender-character-modeling
 ```
 
-Or copy the skill directory manually from a clone. This POSIX shell example preserves any existing installation.
-
-```bash
-git clone https://github.com/SlaMakeGameNoCode/Skill3Dmodel.git
-cd Skill3Dmodel
-dest="$HOME/.codex/skills"
-if [ -n "$CODEX_HOME" ]; then dest="$CODEX_HOME/skills"; fi
-mkdir -p "$dest"
-if [ ! -e "$dest/blender-character-modeling" ] && [ ! -L "$dest/blender-character-modeling" ]; then
-  cp -R skills/blender-character-modeling "$dest/"
-else
-  echo "Existing skill preserved. Compare the two directories before updating."
-fi
-```
-
-For an existing installation, compare it with the current `skills/blender-character-modeling` folder and update that copy, preserving local edits. The install command above skips an existing directory. Restart Codex to load the updated skill. Attach references or point to local files the session can read. To create or inspect actual Blender assets, give the session access to Blender through a local executable or a Blender integration. The optional background scripts need the executable and its bundled Python environment.
+For an existing installation, compare it with the current `skills/blender-character-modeling` folder and update that copy, preserving local edits. Start a new session to load the updated skill. In Claude Code call it as `/blender-character-modeling` or describe the task. In Codex write `$blender-character-modeling` as in the examples below. Attach references or point to local files the session can read. To create or inspect actual Blender assets, give the session access to Blender through a local executable or a Blender integration. The background scripts need the executable and its bundled Python environment.
 
 ## Try it
 
@@ -73,8 +72,9 @@ For an existing installation, compare it with the current `skills/blender-charac
 ```text
 $blender-character-modeling Dựng nhân vật theo ảnh turnaround này.
 Phân tích ảnh trước, rồi vẽ đường bao ngoài, ngũ quan, tóc, thân, trang phục, phụ kiện.
-Cho tôi xem nét vẽ đè lên ảnh gốc trước khi dựng. Dựng từng nhóm, mỗi nhóm cho xem
-hình đè nét và ảnh lưới. Cho xem đầu trọc trước khi lên tóc.
+Cho tôi xem nét vẽ đè lên ảnh gốc trước khi dựng. Cho xem đầu trọc trước khi lên tóc.
+Nặn từng món, chỉnh tay một hai lượt rồi sang món sau, ra cả người sớm.
+Kèm hình đè nét và ảnh lưới.
 ```
 
 **Block out a character from one illustration**
@@ -191,14 +191,14 @@ python3 -m unittest discover -s tests -v
 python3 tests/blender_smoke.py
 ```
 
-The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also builds the doll from its drawings in HIGH and LOW, and confirms that a wrong scale, a missing item, a loose line, a bad mesh, a missing or hidden part and a wrong color are each refused. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also studies, traces and builds the doll with its script, lays its outlines over the model, and compares it with the sheet. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
 
 Check the starting phase separately in fresh conversations. Supply only the stated input and inspect the first modeling action.
 
 | Input and request | Expected behavior |
 | --- | --- |
-| One image and `$blender-character-modeling Dựng theo ảnh này.` | Study the image, fit camera and pose, list and outline every item, then model each group against its outlines. Finish the detailed asset without creating a LOW copy. |
-| A front and side turnaround and the same request | Study the sheet, outline the contour, then face, hair, body, clothes and accessories, and show the outlines before any mesh exists. Match the bald head before the hair. |
+| One image and `$blender-character-modeling Dựng theo ảnh này.` | Study the image, fit camera and pose, list and outline every item, then sculpt part by part under its outlines. Finish the detailed asset without creating a LOW copy. |
+| A front and side turnaround and the same request | Study the sheet, outline the contour, then face, hair, body, clothes and accessories, and show the outlines before any mesh exists. Show the bald head before the hair, and the whole figure before fine corrections. |
 | One image and a request for both HIGH and a 5,500-triangle LOW | Record the target. Build, save and check HIGH before allocating triangles to parts. |
 | An existing detailed model and a request to optimize it | Inspect the actual source and protect it. Plan LOW against that mesh. |
 | A turnaround of a character with bare arms and hands | Measure joint lengths, generate the body at those lengths, then model the head, hair and costume on their own. |

@@ -268,6 +268,58 @@ def edge_line(grid, edge, inset, start, stop):
     return np.stack([np.interp(at, run, out[:, i]) for i in range(3)], axis=1)
 
 
+def level(line):
+    way = np.diff(line[:, 1])
+    return bool((way > 0).all() or (way < 0).all())
+
+
+class Heights:
+    def __init__(self, line):
+        line = np.asarray(line, float)
+        if not level(line):
+            raise ValueError("A line that gives the depth has to rise or fall all the way. Give rows [fraction of the run, depth] for a lock that turns")
+        self.rows = line[np.argsort(line[:, 1])]
+
+    def reaching(self, depth, height):
+        inside = self.rows[0, 1] <= height <= self.rows[-1, 1]
+        return self if inside else Heights(np.vstack([self.rows, [depth, height]])[np.argsort([*self.rows[:, 1], height])])
+
+    def __call__(self, heights):
+        return monotone(self.rows[:, 1], self.rows[:, 0], heights)
+
+
+def in_reach(gap, size):
+    if gap > 3 * size:
+        raise ValueError(f"extend: the root point lies {gap:.3g} from the lock, which is {size:.3g} long. Put it inside the hair, just behind the end the lock grows from")
+
+
+def rooted(first, second, root, fine=14):
+    root = np.asarray(root, float)
+    middle = (first[0] + second[0]) / 2
+    way = unit(middle - root)
+    out = []
+    for line in (first, second):
+        beside, run = line[0] - middle, distance_along(line)
+        start = root + 0.5 * (beside - (beside @ way) * way)
+        size = np.linalg.norm(line[0] - start)
+        if size < 1e-6:
+            raise ValueError("extend: the root point lies on the end of the lock. Move it past that end, away from the tip")
+        ahead = unit(line[max(1, int(np.searchsorted(run, 0.08 * run[-1])))] - line[0]) * size
+        t = np.linspace(0, 1, fine, endpoint=False)[:, None]
+        hidden = (1 + 2 * t) * (1 - t) ** 2 * start + t * (1 - t) ** 2 * (line[0] - start) + t**2 * (3 - 2 * t) * line[0] - t**2 * (1 - t) * ahead
+        out.append(np.vstack([hidden, line]))
+    return out
+
+
+def unseen(line, count, spots):
+    run = distance_along(line)
+    fine = np.linspace(0, run[-1], 600)
+    path = np.stack([np.interp(fine, run, line[:, k]) for k in range(line.shape[1])], axis=1)
+    at = fine[np.linalg.norm(spots[:, None] - path[None], axis=2).argmin(axis=1)]
+    t = np.clip(at / run[count], 0, 1)
+    return (1 - t) ** 2 * (1 + 2 * t)
+
+
 def halves(outline):
     line = np.asarray(outline, float)
     root = (line[0] + line[-1]) / 2
@@ -358,6 +410,30 @@ def blunted(pairs, least):
     return np.stack([middle - held / 2, middle + held / 2], axis=1)
 
 
+def whetted(pairs, pointed, least):
+    middle, across = pairs.mean(axis=1), pairs[:, 1] - pairs[:, 0]
+    run, wide = distance_along(middle), np.linalg.norm(across, axis=1)
+    reach = min(6 * least, 0.12 * run[-1])
+    size = wide.copy()
+    for sharp, left in zip(pointed, (run, run[-1] - run)):
+        if sharp:
+            base = np.interp(reach, *(row[np.argsort(left)] for row in (left, wide)))
+            size = np.where(left < reach, base * (0.2 + 0.8 * left / reach), size)
+    held = across * (size / np.maximum(wide, 1e-9))[:, None]
+    return np.stack([middle - held / 2, middle + held / 2], axis=1)
+
+
+def tucked(pairs, amount):
+    amount = np.broadcast_to(np.asarray(amount, float), 2)
+    if (amount < 0).any():
+        raise ValueError("tuck takes a width of zero or more, or one for each edge")
+    at = distance_along(pairs.mean(axis=1))
+    ease = np.clip(at / (0.15 * at[-1]), 0, 1)
+    ease = ease * ease * (3 - 2 * ease)
+    away = unit(pairs - pairs.mean(axis=1, keepdims=True))
+    return pairs + away * (ease[:, None] * amount)[..., None]
+
+
 def squared(seat):
     c = np.linspace(-0.5, 0.5, seat.shape[1])
     along = unit(np.gradient(seat.mean(axis=1), axis=0))
@@ -417,14 +493,30 @@ def band(
     tilt=0.0,
     extend=0.0,
     depth=None,
+    tuck=0.0,
 ):
     first, second = halves(np.asarray(lines[0], float)) if len(lines) == 1 else (np.asarray(line, float) for line in lines)
     if len(lines) > 1 and np.linalg.norm(first[0] - second[-1]) + np.linalg.norm(first[-1] - second[0]) < np.linalg.norm(first[0] - second[0]) + np.linalg.norm(first[-1] - second[-1]):
         second = second[::-1]
-    ends = [float(np.linalg.norm(first[k] - second[k])) for k in (0, -1)]
-    if ends[0] < 0.2 * ends[1]:
+    root_depth = None
+    if np.ndim(extend):
+        aim = np.asarray(extend, float)
+        if aim.shape != (3,) or not np.isfinite(aim).all():
+            raise ValueError("extend takes a length, or the point [x, y, z] inside the hair where the lock is rooted")
+        if first.shape[1] == 2:
+            right, up, toward = VIEWS[view]
+            aim, root_depth = np.array([aim @ right, aim @ up]), float(aim @ np.abs(toward))
+            if isinstance(depth, list) and isinstance(depth[0], Heights):
+                depth = [line.reaching(root_depth, aim[1]) for line in depth]
+        first, second = from_root((first, second), aim)
+        apart, length = np.linalg.norm((first[0] + second[0]) / 2 - aim), distance_along(first)[-1]
+        in_reach(apart, length)
+        drawn = len(first), len(second)
+        first, second = rooted(first, second, aim)
+        hidden = [(line, len(line) - count) for line, count in zip((first, second), drawn)]
+    elif (gaps := [np.linalg.norm(first[k] - second[k]) for k in (0, -1)])[0] < 0.2 * gaps[1]:
         first, second = first[::-1], second[::-1]
-    if extend:
+    if not np.ndim(extend) and extend:
         ways = []
         for line in (first, second):
             far = line[min(int(np.searchsorted(distance_along(line), extend)), len(line) - 1)]
@@ -438,7 +530,7 @@ def band(
     most = wide.max()
     least = min(max(0.04 * most, 0.012 * size), 0.3 * most)
     pointed = [wide[k] < 0.2 * most for k in (0, -1)]
-    pairs = blunted(pairs, least)
+    pairs = tucked(whetted(blunted(pairs, least), pointed, least), tuck)
     if across is None:
         across = 2 if most < 0.01 else 4
     c = np.linspace(0, 1, across + 1)
@@ -456,20 +548,28 @@ def band(
             at /= at[-1]
             if depth is None:
                 seat = host.drape(view, grid)
+            elif isinstance(depth, list) and isinstance(depth[0], Heights):
+                sides = [depth[k](grid[:, k, 1]) for k in (0, -1)] if len(depth) == 2 else [depth[0](grid[:, across // 2, 1])] * 2
+                seat = right * grid[..., :1] + up * grid[..., 1:] + np.abs(toward) * (sides[0][:, None] * (1 - c) + sides[1][:, None] * c)[..., None]
             else:
                 seat = right * grid[..., :1] + up * grid[..., 1:] + np.abs(toward) * table(depth, at, "depth")[:, None, None]
+            if root_depth is not None:
+                fade = [unseen(line, count, grid[:, k]) for k, (line, count) in zip((0, -1), hidden)]
+                drop = root_depth - (seat[0] @ np.abs(toward)).mean()
+                in_reach(np.hypot(apart, drop), length)
+                seat = seat + np.abs(toward) * (drop * (fade[0][:, None] * (1 - c) + fade[1][:, None] * c))[..., None]
             wide = np.linalg.norm(grid[:, -1] - grid[:, 0], axis=1)
             level = 1 - np.clip((wide - least) / (3 * least), 0, 1)
             away = (seat - seat[:, across // 2 : across // 2 + 1]) @ toward
             seat = seat - toward * (away * level[:, None])[..., None]
             lean = table(tilt, at, "tilt") * np.clip(wide / most, 0, 1)
-            return seat - toward * (table(sweep, at, "sweep")[:, None] + lean[:, None] * (c - 0.5))[..., None]
+            return seat + toward * (table(sweep, at, "sweep")[:, None] - lean[:, None] * (c - 0.5))[..., None]
 
         seat = seated(spread(pairs))
         edges = [np.column_stack([seat[:, k], pairs[:, k]]) for k in (0, -1)]
         cuts = [0, *hard, len(pairs) - 1]
         pieces = [[edge[p : q + 1] for edge in edges] for p, q in zip(cuts[:-1], cuts[1:])]
-        pairs = blunted(joined(pieces, [len(a) for a, _ in pieces], 3)[0][..., 3:], least)
+        pairs = whetted(blunted(joined(pieces, [len(a) for a, _ in pieces], 3)[0][..., 3:], least), pointed, least)
         grid = spread(pairs)
         seat = squared(seated(grid))
     else:
@@ -496,6 +596,7 @@ def band(
         rims = [normal[:, [0, -1]] * (lifted + share * high * (1 - crown))[:, None, None] - below for share in (1, -0.45)]
         moved = spread(shown_edges(pairs, np.stack(rims), right, up)) - grid
         seat = seat + right * moved[..., :1] + up * moved[..., 1:]
+        high = np.minimum(high, 0.6 * np.linalg.norm(seat[:, 0] - seat[:, -1], axis=1))
     seat = seat + normal * (table(bulge, at, "bulge")[:, None] * arch)[..., None] - below
     outer = seat + normal * (lifted[:, None] + high[:, None] * dome)[..., None]
     inner = seat + normal * (lifted[:, None] - 0.45 * high[:, None] * dome)[..., None]
@@ -511,6 +612,9 @@ def band(
         outer, inner = outer[:, ::-1], inner[:, ::-1]
     cage = slab(outer, inner)
     count = len(outer) * (across + 1)
+    share = where / run[-1]
+    drawn = np.where((share < 0.5) & pointed[0] | (share >= 0.5) & pointed[1], np.clip(np.interp(where, run, wide / wide.max()) / 0.35, 0.3, 1), 1.0)
+    cage.ink = np.tile(drawn.repeat(across + 1), 2).round(3).tolist()
     for i in hard:
         rung = np.arange(across + 1) + i * (across + 1)
         cage.sharp += [(int(p), int(q)) for p, q in zip(rung[:-1], rung[1:])]
@@ -518,15 +622,45 @@ def band(
     return cage
 
 
-def two_views(front, side):
-    def level(line):
-        way = np.diff(line[:, 1])
-        return (way > 0).all() or (way < 0).all()
+def two_views(front, side, root=None):
+    front, side = ([np.asarray(line, float) for line in lines] for lines in (front, side))
+    pointed = False
+    if len(front) == 2:
+        front, side = (from_root(lines, None if root is None else np.asarray(root, float)[[k, 2]]) for k, lines in enumerate((front, side)))
+        pointed = all(np.linalg.norm(a[-1] - b[-1]) < 0.35 * np.linalg.norm(a[0] - b[0]) for a, b in (front, side))
+    return [paired(a, b, pointed) for a, b in zip(front, side)]
 
-    count = 60
-    if level(front) and level(side):
-        if (front[-1, 1] - front[0, 1]) * (side[-1, 1] - side[0, 1]) < 0:
-            side = side[::-1]
+
+def from_root(lines, root=None):
+    a, b = lines
+    if np.linalg.norm(a[0] - b[-1]) + np.linalg.norm(a[-1] - b[0]) < np.linalg.norm(a[0] - b[0]) + np.linalg.norm(a[-1] - b[-1]):
+        b = b[::-1]
+    if root is None:
+        away = [-np.linalg.norm(a[k] - b[k]) for k in (0, -1)]
+    else:
+        away = [np.linalg.norm((a[k] + b[k]) / 2 - root) for k in (0, -1)]
+    return (a, b) if away[0] <= away[1] else (a[::-1], b[::-1])
+
+
+def paired(front, side, pointed, count=60):
+    lines = front, side
+    even = level(front) and level(side)
+    ways = [np.sign(line[-1, 1] - line[0, 1]) for line in lines]
+    if even and pointed and ways[0] == ways[1]:
+        shared = max(line[0, 1] * ways[0] for line in lines)
+        if min(line[-1, 1] * ways[0] for line in lines) <= shared:
+            raise ValueError("The two views of the lock share no height")
+        share = [(line[:, 1] * ways[0] - shared) / (line[-1, 1] * ways[0] - shared) for line in lines]
+        at = np.linspace(min(s[0] for s in share), 1, count)
+        across, heights = [], []
+        for line, s in zip(lines, share):
+            lead = (np.interp(s[0] + 0.12, s, line[:, 0]) - line[0, 0]) / 0.12
+            before = at < s[0] - 1e-9
+            across.append(np.where(before, line[0, 0] + lead * (at - s[0]), np.interp(at, s, line[:, 0])))
+            heights.append(np.where(before, np.nan, np.interp(at, s, line[:, 1])))
+        return np.column_stack([*across, np.nanmean(heights, axis=0)])
+    if even:
+        side = side[::-1] if ways[0] != ways[1] else side
         share = [np.abs(line[:, 1] - line[0, 1]) / abs(line[-1, 1] - line[0, 1]) for line in (front, side)]
     else:
         share = [distance_along(line) / distance_along(line)[-1] for line in (front, side)]
@@ -746,23 +880,35 @@ def ladder(line, marks, area, spacing, seated=None):
     yield points, faces, swell, len(order), hard
 
 
-def fill(outline, spacing, angle, seated=None, most=16):
-    line, marks, area = outline_of(outline, angle)
+def filled(line, marks, area, spacing, seated, most=16):
     tried = []
     for source in (patches(line, marks, spacing), star(line, marks, spacing)):
         for ring, hard, faces, total in source:
             points, swell = rest(ring, faces, total)
             tried.append((points, faces, swell, len(ring), hard))
     tried += list(ladder(line, marks, area, spacing, seated))
-    fair = lambda row: (row[0] <= 22, row[1])
     graded = sorted(((*grade(points, faces), n) for n, (points, faces, *_) in enumerate(tried)), key=fair)
     if seated:
         graded = sorted(((*grade(seated(tried[n][0]), tried[n][1]), n) for worst, _, n in graded[:most] if worst > 1), key=fair) or graded
-    worst, _, best = graded[0]
-    points, faces, swell, count, hard = tried[best]
+    worst, cost, best = graded[0]
+    return worst, cost, tried[best]
+
+
+def fair(row):
+    return row[0] <= 22, row[1]
+
+
+def fill(outline, spacing, angle, seated=None):
+    line, marks, area = outline_of(outline, angle)
+    found = []
+    for share in (1, 0.85, 1.2, 0.7, 1.45, 0.55):
+        found.append(filled(line, marks, area, spacing * share, seated))
+        if found[-1][0] > 22:
+            break
+    worst, _, best = min(found, key=lambda row: (row[0] <= 22, -row[0]))
     if worst <= 1:
         raise ValueError("The outline folds when filled with quads. Split it into two plates, or draw a thin stroke as one open line and lay a strip along it")
-    return points, faces, swell, count, hard
+    return best
 
 
 def expanded(outline, amount):

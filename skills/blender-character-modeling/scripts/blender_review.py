@@ -246,6 +246,13 @@ def framing(bounds, path):
     }
 
 
+def poor_quads(obj, evaluated, edge_flow):
+    if len(obj.data.polygons) != len(evaluated.data.polygons):
+        return np.zeros(0, dtype=int)
+    flow = edge_flow.Flow(obj.data, np.array(obj.matrix_world, dtype=np.float64), array)
+    return np.flatnonzero(flow.other | flow.skewed | flow.stretched)
+
+
 def flat_material(name, color):
     ink = bpy.data.materials.new(name)
     if ink.node_tree is None:
@@ -347,7 +354,7 @@ def main():
     selected, skipped = select_objects(scene, args)
     suppressed = suppress_modifiers(selected, args.exclude_modifier) if args.exclude_modifier else None
     deps = bpy.context.evaluated_depsgraph_get()
-    rows, snapshots, included, shapes = [], [], [], []
+    rows, snapshots, included, shapes, marks = [], [], [], [], []
     for obj in selected:
         ev = obj.evaluated_get(deps)
         row = audit(obj, ev)
@@ -366,6 +373,8 @@ def main():
             snapshots.append(
                 (bpy.data.meshes.new_from_object(ev, depsgraph=deps), ev.matrix_world.copy())
             )
+            if args.wire and args.edge_flow:
+                marks.append(poor_quads(obj, ev, edge_flow))
     if not rows:
         raise ValueError("No visible mesh faces in the requested scope")
     if args.soundness:
@@ -441,7 +450,7 @@ def main():
     if args.low_poly:
         low_poly.write_parts(args.out / "parts.csv", rows)
     if args.clay:
-        report["clay_views"] = clay_views(snapshots, args, frame)
+        report["clay_views"] = clay_views(snapshots, args, frame, marks=marks)
         report["image_size"] = [args.size, args.size]
     with (args.out / "report.json").open("x", encoding="utf-8") as fp:
         json.dump(report, fp, indent=2, allow_nan=False, ensure_ascii=False)
