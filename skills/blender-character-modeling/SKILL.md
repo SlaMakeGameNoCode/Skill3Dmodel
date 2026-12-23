@@ -86,7 +86,7 @@ For a static reference, rotations you create reveal inconsistencies but cannot v
 
 ## Tools
 
-Resolve paths relative to this skill's directory. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it.
+Resolve paths relative to this skill's directory. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it. [cheongsam.py](references/cheongsam/cheongsam.py) is the script of a whole dressed figure.
 
 - `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame, draws the lines of every view and writes the close-ups.
 - `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.

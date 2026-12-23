@@ -34,6 +34,10 @@ For a full HIGH → LOW build, the order is **1. Study → 2. Outline → 3. Det
 
 [Read the picture](skills/blender-character-modeling/references/outline.md) and [Sculpt the parts](skills/blender-character-modeling/references/build-parts.md) explain the work. The [doll](skills/blender-character-modeling/references/doll/) in the picture is a complete example: a sheet, its curves and a script of about 70 lines.
 
+![Dressed character from the front, the front left and the back, built by one script](skills/blender-character-modeling/references/cheongsam.jpg)
+
+[cheongsam.py](skills/blender-character-modeling/references/cheongsam/cheongsam.py) builds this character with the same functions: 98 meshes, all quads, in about ten seconds. It holds the numbers read off the sheet and stops at the whole figure, before closures, folds and painted colors.
+
 ## Reference pack · Ren and Koharu
 
 [Browse the references](ref/README.md) or open [Ren in Blender](ref/ren/ren-reference.blend). Keep the [ren folder](ref/ren/) intact so Blender can resolve the linked images. Frames 1–4 switch between the four camera views. The pack includes the original concept, white-background turnaround plates, both FBX inputs, a 4K base color map, diagnostic close-ups, a modeling video and a [Koharu contour exercise](ref/README.md#koharu).
@@ -156,7 +160,7 @@ Both cages are all quads with the same silhouette. The left one bunches rows acr
 
 `parametric_body.py` generates a quad body, or only its hands, feet, arms and legs, from bone lengths measured on the reference. It reports joint centers, head count and folded quads. The [guide](skills/blender-character-modeling/references/parametric-body.md) covers the download, the length and girth controls, posing and joining the parts to your own mesh.
 
-The body model is [GNM Body 4.0](https://github.com/google/GNM) by Google, under the [Apache License 2.0](skills/blender-character-modeling/references/parametric-body/GNM-LICENSE.txt). The script is a modified version of its numpy forward pass. The weights are a separate 75 MiB download from Google and are not stored in this repository.
+The body model is [GNM Body 4.0](https://github.com/google/GNM) by Google, under the [Apache License 2.0](skills/blender-character-modeling/references/parametric-body/GNM-LICENSE.txt). The script is a modified version of its numpy forward pass. The weights are a separate 75 MiB download from Google and are not stored in this repository. The hand of the cheongsam example was generated with it and keeps the notice inside its file.
 
 ## Low-poly example · Mèo múa lân
 
@@ -192,7 +196,7 @@ python3 -m unittest discover -s tests -v
 python3 tests/blender_smoke.py
 ```
 
-The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also studies, traces and builds the doll with its script, lays the lines over the model, and compares it with the sheet. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also studies, traces and builds the doll with its script, lays the lines over the model, and compares it with the sheet. The dressed character is built and audited too. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
 
 Check the starting phase separately in fresh conversations. Supply only the stated input and inspect the first modeling action.
 

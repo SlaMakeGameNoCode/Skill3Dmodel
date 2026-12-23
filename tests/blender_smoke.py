@@ -18,6 +18,8 @@ BODY = ROOT / "tests" / "blender_body.py"
 OUTLINE = ROOT / "tests" / "blender_outline.py"
 BUILD = ROOT / "tests" / "blender_build.py"
 DOLL = SCRIPTS.parent / "references" / "doll"
+DRESSED = SCRIPTS.parent / "references" / "cheongsam"
+FAULTS = ("flow_other_faces", "flow_high_poles", "flow_skewed_quads", "flow_stretched_quads", "crossing_pairs", "inside_out_shells")
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
 WEIGHTS = os.environ.get("GNM_BODY_WEIGHTS")
 
@@ -320,8 +322,7 @@ def test_doll(root):
     def audited():
         options = ["--exclude-modifier", "^(Outline|Subdivision)$", "--soundness", "--edge-flow", "--clay", "--wire", "--size", "128", "--uv-domain", "^Dress$"]
         found = tool(root, "blender_review", "audited", *options, scene=model)
-        faults = ("flow_other_faces", "flow_high_poles", "flow_skewed_quads", "flow_stretched_quads", "crossing_pairs", "inside_out_shells")
-        assert not any(found["totals"][k] for k in faults) and found["uv_overlap"]["positive_area_pairs"] == 0, found["totals"]
+        assert not any(found["totals"][k] for k in FAULTS) and found["uv_overlap"]["positive_area_pairs"] == 0, found["totals"]
 
     def projected():
         options = ["--views", place / "views.json", "--height", "1", "--size", "256", "--collection", "HIGH", "--include", "^Dress$", "--save", painted]
@@ -331,17 +332,25 @@ def test_doll(root):
     assert digest(model) == saved
 
 
+def test_dressed(root):
+    model = root / "cheongsam.blend"
+    said = blender(DRESSED / "cheongsam.py", model)
+    assert "look at the eye" in said, said
+    found = tool(root, "blender_review", "audited", "--exclude-modifier", "^(Outline|Subdivision)$", "--soundness", "--edge-flow", scene=model)
+    assert found["totals"]["meshes"] == 98 and not any(found["totals"][k] for k in (*FAULTS, "one_sided_shells")), found["totals"]
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run tests with Python assertions enabled.")
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".smoke-") as temporary, ThreadPoolExecutor() as pool:
         jobs = []
-        for run in (test_review, test_outline, test_body, test_build, test_doll):
+        for run in (test_review, test_outline, test_body, test_build, test_doll, test_dressed):
             folder = Path(temporary) / run.__name__
             folder.mkdir()
             jobs.append(pool.submit(run, folder))
         version = [job.result() for job in jobs][0]
     print(
         f"Blender {version} passed stage, mesh, UV, bake mask, quad loop, edge flow, clay, silhouette, parametric body, "
-        "measuring, study, tracing, shape kit, doll, overlay, color projection, soundness, bending and source integrity checks."
+        "measuring, study, tracing, shape kit, doll, dressed character, overlay, color projection, soundness, bending and source integrity checks."
     )

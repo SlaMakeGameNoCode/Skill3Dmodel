@@ -27,7 +27,7 @@ blender --background build-01.blend --python "$SKILL/scripts/blender_review.py" 
   --exclude-modifier '^(Outline|Subdivision)$' --edge-flow --soundness --clay --wire --size 1024 --out mesh-01
 ```
 
-The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a whole figure. Put each group of parts in its own function, and number every build.
+The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a whole figure. [cheongsam.py](cheongsam/cheongsam.py) is a dressed character of 98 meshes in about 220 lines, with plaits, ribbons, trousers cut along a line, bracelets and platform shoes. It stops at the whole figure, before closures, folds and painted colors. Take its way of writing, not its numbers. Put each group of parts in its own function, and number every build.
 
 `overlay.py` writes one picture per view with three panels: the reference, the model, and the lines of the picture over the model. `turned.png` shows the four three-quarter sides. `--close VIEW,A0,A1,Z0,Z1` enlarges an area under a grid in Blender units, so the gap between a line and the model is read off as the number to change. VIEW is a view of the sheet or degrees round the model: 45 is its front left. `--curves face-01/curves.json` shows your own curves in place of the lines found in the picture.
 
@@ -76,7 +76,7 @@ f.add("Head", head(face), "Skin")
 skin = host(dense_head(face))
 ```
 
-- `Face` takes the curves by [role](outline.md#draw-the-curves-of-the-face) and the hair shell. The skull is human by default and stays `gap` inside the hair. Print `face.report()` and compare with 0.66 for breadth and 0.86 for length. A skull that bulges at the back or towers over the brow makes skin show through the hair later.
+- `Face` takes the curves by [role](outline.md#draw-the-curves-of-the-face) and the hair shell. The skull is human by default and stays `gap` inside the hair. Print `face.report()` and compare with 0.66 for breadth and 0.86 for length. A skull that bulges at the back or towers over the brow makes skin show through the hair later. Stylized eyes often sit lower than human ones, which leaves the skull too short and its breadth above 0.66. Pass `eyes=0.40` to `Face` to put the eye line at 40 percent of the way from chin to crown. The default is 0.45.
 - `look at the eye` in the output means the two views draw it at different depths, which many sheets do. The head keeps the front view and comes as close to the side as it can. Check `axis_x` of both views once, then go on.
 - Stylized eyes are pieces of their own behind the lid opening: white, iris, pupil, glint, each a plate 1 mm in front of the last on a person-sized figure. Let the white reach 4 mm behind the lids.
 - The upper lid line is a solid with thickness, so it still shows from the side. The brow gets its own plate.

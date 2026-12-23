@@ -6,6 +6,7 @@ DIRECTIONS = 32
 SAMPLES = 240
 INSIDE_OUT = 90.0
 ONE_SIDED = 2.0
+BARE = 0.5
 EXAMPLES = 12
 
 
@@ -64,8 +65,7 @@ def sphere(count):
 def facing(tree, centers, normals, areas, shell, offset):
     around = sphere(DIRECTIONS * 2)
     cast = tree.ray_cast
-    behind = np.zeros(shell.max() + 1)
-    seen = np.zeros(shell.max() + 1)
+    behind, seen, sent = np.zeros((3, shell.max() + 1))
     for s in range(len(seen)):
         faces = np.flatnonzero(shell == s)
         faces = faces[np.linspace(0, len(faces) - 1, min(SAMPLES, len(faces))).astype(int)]
@@ -76,12 +76,13 @@ def facing(tree, centers, normals, areas, shell, offset):
                 lean = float(direction @ normals[f])
                 if abs(lean) < 0.05:
                     continue
+                sent[s] += areas[f] * abs(lean)
                 start = centers[f] + normals[f] * (offset if lean > 0 else -offset)
                 if cast(Vector(start), Vector(direction))[0] is None:
                     seen[s] += areas[f] * abs(lean)
                     if lean < 0:
                         behind[s] += areas[f] * abs(lean)
-    return 100 * behind / np.maximum(seen, 1e-18), seen > 0
+    return 100 * behind / np.maximum(seen, 1e-18), 100 * behind / np.maximum(sent, 1e-18), seen > 0
 
 
 def geometry(evaluated, array):
@@ -128,7 +129,7 @@ def inspect(shapes, around=()):
         spot[polygon] = centers
         pairs = crossings(points, triangles, polygon, size * 1e-5)
         same = owner[pairs[:, 0]] == owner[pairs[:, 1]]
-        percent, seen = facing(tree, centers, cross / np.maximum(double, 1e-18)[:, None], double / 2, shell, size * 2e-5)
+        percent, bare, seen = facing(tree, centers, cross / np.maximum(double, 1e-18)[:, None], double / 2, shell, size * 2e-5)
         middle = np.stack([np.bincount(shell, centers[:, i]) for i in range(3)], axis=1) / np.bincount(shell)[:, None]
 
         def parts(chosen):
@@ -138,7 +139,7 @@ def inspect(shapes, around=()):
 
         volume, closed = volumes(points, triangles, shell)
         inside_out = np.where(closed, volume < 0, seen & (percent > INSIDE_OUT))
-        one_sided = seen & (percent > ONE_SIDED) & ~inside_out & ~closed
+        one_sided = seen & (percent > ONE_SIDED) & (bare > BARE) & ~inside_out & ~closed
         rows.append(
             {
                 "shells": len(percent),
