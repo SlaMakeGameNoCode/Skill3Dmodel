@@ -154,7 +154,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ## Audit edge flow
 
-A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run this on each part after its shape holds, before UVs, color and the next part, and once more on the file you deliver.
+A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run it on each part once its shape holds and repair what it shows once. Before UVs and color run it on the whole figure until it passes, and once more on the file you deliver.
 
 ```bash
 blender --background --factory-startup --disable-autoexec character.blend \

@@ -292,14 +292,13 @@ def test_doll(root):
     blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--out", place / "study")
     trace = ["--study", place / "study", "--curves", place / "curves.json", "--close", "front,0,0.1,0.78,0.88,0.01"]
     said = blender(SCRIPTS / "trace_sheet.py", *trace, "--out", drawing.parent)
-    assert "look at" not in said and said.count("no curve near") == 1, said
+    assert "look at" not in said, said
     assert {p.name for p in drawing.parent.iterdir()} == {"front.png", "side.png", "back.png", "close-1-front.png", "curves.json"}
-    faceless = json.loads((place / "curves.json").read_text(encoding="utf-8"))
-    del faceless["front"]["Lash"], faceless["front"]["Brow"]
-    faceless["front"]["Neck"]["points"] = [[0.30, 0.67], [0.31, 0.70]]
-    (place / "faceless.json").write_text(json.dumps(faceless), encoding="utf-8")
-    said = blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "faceless.json", "--out", place / "faceless")
-    assert "look at Neck" in said and said.count("no curve near") > 2, said
+    astray = json.loads((place / "curves.json").read_text(encoding="utf-8"))
+    astray["front"]["Neck"]["points"] = [[0.30, 0.67], [0.31, 0.70]]
+    (place / "astray.json").write_text(json.dumps(astray), encoding="utf-8")
+    said = blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "astray.json", "--out", place / "astray")
+    assert "look at Neck" in said, said
     blender(place / "doll.py", drawing, model)
     blender(place / "doll.py", drawing, model, fail=True)
     saved = digest(model)

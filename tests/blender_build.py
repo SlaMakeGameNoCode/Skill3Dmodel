@@ -179,7 +179,7 @@ def mitten():
 
 
 def kit():
-    from shape_kit import cloth, edge_of, raw, swollen, tube
+    from shape_kit import cloth, edge_of, hoop, host, loft, raw, strip, swollen, tube
 
     rows = [[0.0, 0.3, -0.2, 0.2], [1.0, 0.3, -0.2, 0.2], [2.0, 0.3, -0.2, 0.2]]
     spelled = [[[0.3, 0, z], [0, -0.2, z], [-0.3, 0, z], [0, 0.2, z]] for z in (0.0, 1.0, 2.0)]
@@ -193,8 +193,24 @@ def kit():
     wall = tube(rows, 16, 6, thickness=0.02)
     assert usage(wall) == 0 and 0.055 < volume(wall) < 0.068, volume(wall)
     assert np.ptp(swollen(tube(rows, 32, 6), 0.05).points[:, 0]) > 0.69
-    for end, z in (("start", 0.1), ("end", 1.9)):
+    for end, z in (("start", 0.1), ("end", 1.9), ("bottom", 0.1), ("top", 1.9)):
         assert np.allclose(edge_of(tube(rows, 16, 6), end, 0.1)[:, 2], z)
+        assert np.allclose(edge_of(tube(rows[::-1], 16, 6), {"start": "end", "end": "start"}.get(end, end), 0.1)[:, 2], z)
+        rim = edge_of(loft([[z, -0.3, 0.3] for z in (0.0, 1.0, 2.0)], [[z, -0.2, 0.2] for z in (0.0, 1.0, 2.0)], thickness=0.02), end, 0.1)
+        assert np.allclose(rim[:, 2], z) and np.allclose(rim[0], rim[-1]) and np.ptp(rim[:, 0]) > 0.59
+        piping = strip(host(wall), rim, width=0.02, thickness=0.005, closed=True)
+        assert usage(piping) == 0 and np.isfinite(piping.points).all() and np.ptp(piping.points[:, 0]) > 0.6
+    for axis, order in (("x", [2, 1, 0]), ("y", [0, 2, 1])):
+        lying = tube([[at, -0.3, 0.3, -0.2, 0.2] for at in (0.0, 1.0, 2.0)], 32, 6, start=True, end=True, axis=axis)
+        assert usage(lying) == 0 and abs(volume(lying) - volume(solid)) < 1e-3 and not turned(lying)
+        assert np.allclose(np.ptp(lying.points, axis=0)[order], [0.6, 0.4, 2.0], atol=0.01), axis
+    refused("along x is", lambda: tube([[0, 1, 2, 3]] * 3, axis="x"))
+    circle = np.array([[np.cos(t), 0.2, np.sin(t)] for t in np.linspace(0, 2 * np.pi, 49)])
+    for line in (circle, circle[:-1], circle[::-1]):
+        link = hoop(line, 0.1, 16)
+        assert len(link.faces) == 48 * 16 and usage(link) == 0 and not turned(link) and abs(volume(link) - 2 * np.pi**2 * 0.01) < 0.01, volume(link)
+    refused("rims of a tube", lambda: edge_of(wall, "left"))
+    refused("takes a cloth", lambda: edge_of(swollen(wall, 0.01), "top"))
     page = [[[x, -0.2, z] for x in (-0.1, 0, 0.1)] for z in (1.0, 0.5, 0.0)]
     front, back = cloth(page, 5, 4, 0.02), cloth(page, 5, 4, 0.02, flip=True)
     assert usage(front) == 0 and front.points[:, 1].max() > -0.19 and back.points[:, 1].min() < -0.21

@@ -1,15 +1,15 @@
 # Read the picture and outline every item
 
-Phases 1 and 2 of the [skill](../SKILL.md) for a character drawn from the front and from the side without perspective. At the end you hold three things: a list of items, the numbers of every shape, and a curve round every item on the original picture.
+Phases 1 and 2 of the [skill](../SKILL.md) for a character drawn from the front and from the side without perspective. At the end you hold four things: a list of items, the lines of every item over the original picture, the numbers of every shape, and the curves of the face.
 
 ```bash
 run() { blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python "$SKILL/scripts/$1.py" -- "${@:2}"; }
 run study_sheet --views views.json --height 1.6 --out study
 run measure_sheet --study study --view front --rows 180:300:4 --split 0.12 --out rows-head
-run trace_sheet --study study --curves curves.json --out drawing-01
+run trace_sheet --study study --curves face.json --out face-01
 ```
 
-`SKILL` is the skill's directory. Each command writes a new directory, so number the attempts. The [doll](doll/) holds a finished `views.json` and `curves.json` to copy from. Its height is 1.
+`SKILL` is the skill's directory. Each command takes seconds and writes a new directory, so number the attempts. The [doll](doll/) holds a finished `views.json` and `curves.json` to copy from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need.
 
 **Coordinates.** Positions are `[across, z]` in Blender units. Across is X in a front or back view and Y in a side view. The character faces negative Y, its left side lies at positive X and the ground at Z 0. A number read here goes into the character script as it is.
 
@@ -59,38 +59,21 @@ This step makes the first build land close. `measure_sheet.py` prints where each
 | Slanted limb | `--along X0 Y0 X1 Y1 STEP`, square to its direction |
 | Color of an item | The run color on a plain spot, away from ink and shadow |
 
-From the rows write a short table per part. Each line is one section: height, half width from the front view, front edge and back edge from the side view. Six to twelve sections carry a torso, a sleeve or a skirt. Put them where the outline bends.
+`--trace NAME AT` follows one run through all rows and prints it as a table. The table of the front view and the table of the side view go into `loft` as they are, which is the fastest way to a torso, a skirt or a trouser leg.
 
-## Draw the outlines
+For the other parts write a short table from the rows. Each line is one section: height, half width from the front view, front edge and back edge from the side view. Six to twelve sections carry a torso, a sleeve or a skirt. Put them where the outline bends.
 
-Draw in one order: **outer contour, face, hair, body, clothes, accessories**. The study supplies the outer contour. Run `trace_sheet.py` after each group and look before you draw the next.
+## Find the lines of every item
 
-```json
-{
-  "front": {
-    "Jaw": {"points": [[0.0, 0.7], [0.044, 0.728], [0.086, 0.806]], "mirror": true},
-    "Eye": {"points": [[0.022, 0.824], [0.048, 0.84], [0.07, 0.828], [0.046, 0.81]], "closed": true, "mirror": true}
-  },
-  "side": {"Profile": {"points": [[-0.088, 0.7], [-0.105, 0.739], [-0.127, 0.776], [-0.1165, 0.903]]}}
-}
-```
+Open `outline-<view>.png`. The study drew the outer contour in red and every inner line in blue over the picture. Go through your list in one order: **outer contour, face, hair, body, clothes, accessories**, and find each item in it. These lines are what the overlay lays over the model later, so nothing has to be drawn twice.
 
-Place points within 2.5 pixels of the drawn line. The command pulls the curve onto it.
+- **A line is broken or missing**, such as a brow under the fringe or black trim on black cloth. Read its points off the close-up, whose grid is in Blender units, and write them beside the item on your list.
+- **Lines without an item** are folds, shadows, prints or something you forgot. Look and decide.
+- **Hair locks, badges and trim** need no curve here. Their edges are typed into the character script as `[across, z]` points when the part is built.
 
-| Key | Meaning |
-| --- | --- |
-| `closed` | True for a shape that runs back to its first point. Leave the repeated point out |
-| `snap` | What the curve sits on: `ink` the middle of a dark line, `edge` the border between two colors, `light` the middle of a light line, `outline` the outer contour between the first and last point, `none` your points as given. Open curves default to `ink`, closed ones to `edge` |
-| `sharp` | Degrees from which a bend is a corner. Corners are found without it |
-| `mirror` | True to draw `<name> mirrored` on the other half of a front or back view |
+## Draw the curves of the face
 
-- **Draw what the view shows**, on both halves. Use `mirror` where the halves match, and separate curves for an uneven fringe or a one-sided pocket.
-- **Space the points by the bend.** Three points fix a straight edge. A nose tip or an eye corner needs one every few pixels.
-- **Read small shapes off a close-up.** For the iris, pupil, glints and lid folds use `--close VIEW,A0,A1,Z0,Z1,STEP`, place the points from its grid and set `"snap": "none"`. Do the same where two ink lines run less than 3 pixels apart, because a curve can jump to its neighbor.
-- **Draw a lock, ribbon or strap as two edges** from root to tip, in both views when both show it.
-- **Draw a thin line once.** A lid fold, seam or lip line is one open curve.
-
-The head function reads these curves by role. Name them as you like.
+The head function takes these curves by role, so draw them before the first build. Name them as you like.
 
 | Role | View | Draw it |
 | --- | --- | --- |
@@ -105,13 +88,33 @@ The head function reads these curves by role. Name them as you like.
 | `mouth`, `mouth_side` | front, side | The line between the lips, corner to corner |
 | `ear`, `ear_front` | side, front | The closed ear, and its outer edge from the front |
 
-## Compare the curves with the picture
+Draw one side of a symmetric face, the left side of the character at positive X. Where hair covers a line, such as an ear or the back of the jaw, draw it where the anatomy puts it.
 
-Open each `<view>.png` and take a `--close` picture of both eyes, the mouth, an ear, a hand, the hairline and every accessory. Correct each curve that rounds off a corner, skips a lock or runs on the wrong side of a stroke.
+```json
+{
+  "front": {
+    "Jaw": {"points": [[0.0, 0.7], [0.044, 0.728], [0.086, 0.806]]},
+    "Eye": {"points": [[0.022, 0.824], [0.048, 0.84], [0.07, 0.828], [0.046, 0.81]], "closed": true}
+  },
+  "side": {"Profile": {"points": [[-0.088, 0.7], [-0.105, 0.739], [-0.127, 0.776], [-0.1165, 0.903]]}}
+}
+```
 
-The command prints two hints. `look at NAME` means that part of the curve sits on no line. `no curve near` gives the longest color borders without a curve, which is how a forgotten item shows. Both only tell you where to look. A printed pattern or a shadow needs no curve.
+Place points within 2.5 pixels of the drawn line. `trace_sheet.py` pulls the curve onto it.
 
-The outlines are finished when every item on the list has its curve and you have compared each one at close range. Show the pictures to the user.
+| Key | Meaning |
+| --- | --- |
+| `closed` | True for a shape that runs back to its first point. Leave the repeated point out |
+| `snap` | What the curve sits on: `ink` the middle of a dark line, `edge` the border between two colors, `light` the middle of a light line, `outline` the outer contour between the first and last point, `none` your points as given. Open curves default to `ink`, closed ones to `edge` |
+| `sharp` | Degrees from which a bend is a corner. Corners are found without it |
+| `mirror` | True to draw `<name> mirrored` on the other half of a front or back view |
+
+- **Space the points by the bend.** A nose tip or an eye corner needs one every few pixels, a cheek three in all.
+- **Read small shapes off a close-up.** For the iris, pupil, glints and lid folds use `--close VIEW,A0,A1,Z0,Z1`, place the points from its grid and set `"snap": "none"`. Do the same for covered lines and where two ink lines run less than 3 pixels apart, because a curve can jump to its neighbor.
+
+Open the picture and a `--close` of both eyes and the mouth. Correct a curve that rounds off a corner or runs on the wrong side of a stroke. `look at NAME` in the output means that part of the curve sits on no line, which is right for a covered one. One round is enough: what is still off shows on the bald head.
+
+The same file format takes any other curve you want to check on the picture before you build it, such as a crest or a lapel. `Drawing.line(view, name)` hands it to the script.
 
 ## When two views disagree
 

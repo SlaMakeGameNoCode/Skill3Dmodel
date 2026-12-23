@@ -11,7 +11,9 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import select_objects
 from line_art import draw, enlarged
+from measure_sheet import grid_lines
 from sheet_view import open_study, pixels, save_picture
+from study_sheet import step_for
 
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.3, 0.9)
 AROUND = 315, 45, 135, 225
@@ -125,7 +127,7 @@ def lines_of(view, curves):
     return drawn + [line for line in view.drawing() if line[0] == "outline"]
 
 
-def panels(view, stage, box, path, curves=None):
+def panels(view, stage, box, path, curves=None, ruled=False):
     x0, y0, x1, y1 = box
     zoom = int(np.clip(round(1000 / max(x1 - x0, y1 - y0)), 1, 16))
     painted = stage.shoot(view, box, zoom, path.with_name(f"{path.stem}-model.png"))
@@ -137,6 +139,8 @@ def panels(view, stage, box, path, curves=None):
     thick = max(1, round(zoom / 4))
     for kind, points in lines_of(view, curves):
         draw(lined, (points - (a, b)) * zoom, RED if kind == "outline" else BLUE, thick + (kind == "outline"))
+    if ruled:
+        grid_lines(lined, view, step_for(view, zoom), zoom, (x0, y0))
     gap = np.full((len(drawn), max(6, zoom), 3), 0.6)
     save_picture(np.concatenate([drawn, gap, plain, gap, lined], axis=1), path)
 
@@ -171,7 +175,7 @@ def show(objects, views, folder, closes=(), curves=None, margin=8):
         if box is None:
             raise ValueError(f"--close {name}: the area lies outside the view")
         made.append(f"close-{number}-{name}.png")
-        panels(view, stage, box, folder / made[-1], curves.get(name))
+        panels(view, stage, box, folder / made[-1], curves.get(name), ruled=True)
     return made
 
 
@@ -185,13 +189,13 @@ def close_up(text):
 def parse_args():
     p = argparse.ArgumentParser(description="Show the reference, the model from the same side, and the drawn lines over the model.")
     p.add_argument("--study", type=Path, required=True, help="Directory written by study_sheet.py")
-    p.add_argument("--curves", type=Path, help="curves.json of trace_sheet.py. Lays your outlines over the model in place of the lines found in the picture")
+    p.add_argument("--curves", type=Path, help="curves.json of trace_sheet.py. Shows your own curves in place of the lines found in the picture")
     p.add_argument("--out", type=Path, required=True, help="New directory")
     p.add_argument("--scene", help="Exact scene name, defaults to the active scene")
     p.add_argument("--collection", help="Exact collection name, includes descendants")
     p.add_argument("--include", help="Keep matching object names (regular expression)")
     p.add_argument("--exclude", help="Skip matching object names (regular expression)")
-    p.add_argument("--close", type=close_up, action="append", default=[], metavar="VIEW,A0,A1,Z0,Z1", help="Enlarge one area. VIEW is a view of the study, or degrees round the model from 0 to 360: 45 is its front left")
+    p.add_argument("--close", type=close_up, action="append", default=[], metavar="VIEW,A0,A1,Z0,Z1", help="Enlarge one area under a grid in Blender units. VIEW is a view of the study, or degrees round the model from 0 to 360: 45 is its front left")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.frame = None
     if not bpy.app.background or not bpy.data.filepath:

@@ -9,27 +9,34 @@ from blender_review import array
 from drawn_curves import Drawing
 from face_lines import Face
 from head_cage import dense_head, fitted, head, scalp
-from section_loft import Cage, add_cap, ball, fit_limit, grid_normals, lay_out, loft, mirrored, pack, slab, surface
-from surface_parts import Heights, Host, band, disc, edge_line, expanded, fill, plate, spots_of, strip, two_views
+from section_loft import Cage, add_cap, ball, distance_along, fit_limit, grid_normals, lay_out, loft, mirrored, pack, slab, surface
+from surface_parts import Heights, Host, band, disc, edge_line, expanded, fill, plate, spots_of, strip, two_views, unit
 from toon_materials import draw_outline, ink, toon
 
+ROWS = {
+    "x": "[x, low z, high z, front y, back y]",
+    "y": "[y, x0, x1, low z, high z]",
+    "z": "[z, half width, front y, back y], [z, x0, x1, y0, y1]",
+}
 
-def section(row):
+
+def section(row, axis="z"):
     row = np.asarray(row, float)
     if row.shape == (4, 3):
         return row
-    if row.shape == (4,):
+    if row.shape == (4,) and axis == "z":
         z, half, front, back = row
         row = np.array([z, -half, half, front, back])
     if row.shape != (5,):
-        raise ValueError("A section is [z, half width, front y, back y], [z, x0, x1, y0, y1] or four points: outer, front, inner, back")
-    z, x0, x1, y0, y1 = row
-    middle, deep = (x0 + x1) / 2, (y0 + y1) / 2
-    return np.array([[x1, deep, z], [middle, y0, z], [x0, deep, z], [middle, y1, z]])
+        raise ValueError(f"A section along {axis} is {ROWS[axis]} or four points: outer, front, inner, back")
+    at, a0, a1, b0, b1 = row
+    a, b = (a0 + a1) / 2, (b0 + b1) / 2
+    spots = np.array([[at, a1, b], [at, a, b0], [at, a0, b], [at, a, b1]])
+    return spots[:, {"x": [0, 2, 1], "y": [1, 0, 2], "z": [1, 2, 0]}[axis]]
 
 
-def ring(row, around, power=2.0):
-    outer, front, inner, back = section(row)
+def ring(row, around, power=2.0, axis="z"):
+    outer, front, inner, back = section(row, axis)
     a = np.asarray(around, float) if np.ndim(around) else np.arange(around) / around * 2 * np.pi
     c, s = np.cos(a), np.sin(a)
     c, s = np.sign(c) * np.abs(c) ** (2 / power), np.sign(s) * np.abs(s) ** (2 / power)
@@ -42,9 +49,11 @@ def smooth_rows(grid, count):
     return surface(closed, count, closed.shape[1])[:, :-1]
 
 
-def tube(rows, around=24, along=16, power=2.0, thickness=0.0, start=False, end=False):
+def tube(rows, around=24, along=16, power=2.0, thickness=0.0, start=False, end=False, axis="z"):
+    if axis not in ROWS:
+        raise ValueError(f"axis is one of {sorted(ROWS)}")
     powers = np.broadcast_to(np.asarray(power, float), len(rows))
-    grid = np.stack([ring(row, around, p) for row, p in zip(rows, powers)])
+    grid = np.stack([ring(row, around, p, axis) for row, p in zip(rows, powers)])
     grid = (smooth_rows(grid, along) if along else grid).transpose(1, 0, 2)
     normal = np.cross(np.roll(grid, -1, axis=0) - np.roll(grid, 1, axis=0), np.gradient(grid, axis=1))
     run = grid
@@ -52,7 +61,7 @@ def tube(rows, around=24, along=16, power=2.0, thickness=0.0, start=False, end=F
         grid, normal, start, end = grid[:, ::-1], -normal[:, ::-1], end, start
     normal /= np.maximum(np.linalg.norm(normal, axis=2, keepdims=True), 1e-12)
     cage = slab(grid, grid - normal * thickness if thickness else None, closed=True)
-    cage.grid = run
+    cage.grid, cage.closed = run, True
     ids = np.arange(grid.shape[0] * grid.shape[1]).reshape(grid.shape[:2])
     for wanted, row, near in ((start, 0, 1), (end, -1, -2)):
         if wanted:
@@ -67,6 +76,31 @@ def close_end(cage, rim, out):
     add_cap(cage, rim if turn > 0 else rim[::-1], False, (first, np.cross(out, first)))
 
 
+def hoop(line, radius, around=8):
+    line = np.asarray(line, float)
+    line = line[:-1] if np.allclose(line[0], line[-1]) else line
+    if len(line) < 3:
+        raise ValueError("A hoop needs at least three points of its closed center line")
+    way = unit(np.roll(line, -1, axis=0) - np.roll(line, 1, axis=0))
+    out = unit(np.cross(way, np.cross(line - line.mean(axis=0), way).sum(axis=0)))
+    up = np.cross(out, way)
+    wide = np.broadcast_to(np.asarray(radius, float), len(line))
+    a = np.arange(around) / around * 2 * np.pi
+    points = line[:, None] + wide[:, None, None] * (np.cos(a)[:, None] * out[:, None] + np.sin(a)[:, None] * up[:, None])
+    u = distance_along(np.vstack([line, line[:1]]))
+    v = np.linspace(0, 2 * np.pi * wide.mean(), around + 1)
+    ids = np.arange(len(line) * around).reshape(len(line), around)
+    cage = Cage(points.reshape(-1, 3), [], [])
+    for i in range(len(line)):
+        k = (i + 1) % len(line)
+        for j in range(around):
+            m = (j + 1) % around
+            cage.faces.append((int(ids[i, j]), int(ids[k, j]), int(ids[k, m]), int(ids[i, m])))
+            cage.uvs.append(np.array([[u[i], v[j]], [u[i + 1], v[j]], [u[i + 1], v[j + 1]], [u[i], v[j + 1]]]))
+    cage.islands.append(range(len(cage.faces)))
+    return cage
+
+
 def cloth(controls, rows=24, columns=12, thickness=0.0, flip=False):
     grid = surface(np.asarray(controls, float), rows, columns)
     turned = grid[:, ::-1] if flip else grid
@@ -76,7 +110,15 @@ def cloth(controls, rows=24, columns=12, thickness=0.0, flip=False):
 
 
 def edge_of(cage, edge, inset=0.0, start=0.0, stop=1.0):
-    return edge_line(cage.grid, {"start": "left", "end": "right"}.get(edge, edge), inset, start, stop)
+    if cage.grid is None:
+        raise ValueError("edge_of takes a cloth, a tube or a loft")
+    if not cage.closed:
+        return edge_line(cage.grid, edge, inset, start, stop)
+    first, last = cage.grid[:, [0, -1], 2].mean(axis=0)
+    rims = {"start": "left", "end": "right", "top": "right" if last > first else "left", "bottom": "left" if last > first else "right"}
+    if edge not in rims:
+        raise ValueError(f"The rims of a tube are {sorted(rims)}")
+    return edge_line(np.concatenate([cage.grid, cage.grid[:1]]), rims[edge], inset, start, stop)
 
 
 def raw(points, faces, sharp=()):

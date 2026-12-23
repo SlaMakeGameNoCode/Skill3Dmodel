@@ -54,7 +54,7 @@ The two layouts that most often look right in a count and wrong in a picture are
 - **Slit such as a closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
 - **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
 
-A part is ready to leave when all of this holds.
+The figure is ready to deliver when all of this holds for every part. While parts are still missing, repair each part once and put the rest on the leftover list.
 
 1. Every face has four sides, no corner is under 20 or over 160 degrees and no quad is longer than 12:1, apart from thin strips you named. The [edge flow audit](tools.md#audit-edge-flow) measures this.
 2. Poles inside the surface have 3 or 5 edges and stay clear of lid lines, lips and folds.
@@ -62,7 +62,7 @@ A part is ready to leave when all of this holds.
 4. You opened the wireframe from at least three sides and can say in words what the loops follow at each eye, mouth, ear, joint and border.
 5. A cage rebuilt under a matched shape still covers the old outline, with 99% of it within 1.5 pixels.
 
-Check again on the file you deliver. If the character will blink, speak or bend, close the lids, open the mouth and flex the joint once before going on.
+Check on the saved file. If the character will blink, speak or bend, close the lids, open the mouth and flex each joint once before UVs and color.
 
 ## Retopology and pose testing
 

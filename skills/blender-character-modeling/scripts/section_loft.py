@@ -18,6 +18,8 @@ class Cage:
     ink: list = field(default_factory=list, kw_only=True)
     rims: dict = field(default_factory=dict)
     firm: dict = field(default_factory=dict)
+    grid: np.ndarray = field(default=None, kw_only=True)
+    closed: bool = field(default=False, kw_only=True)
 
 
 def ordered(table, width, label="table"):
@@ -476,7 +478,10 @@ def shelled(cage, thickness):
     for i in range(4):
         np.add.at(normal, corners[:, i], flat)
     normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-12)
-    out = Cage(np.vstack([cage.points, cage.points - normal * thickness]), list(cage.faces), list(cage.uvs), list(cage.islands), list(cage.sharp))
+    out = Cage(
+        np.vstack([cage.points, cage.points - normal * thickness]), list(cage.faces), list(cage.uvs), list(cage.islands), list(cage.sharp),
+        grid=cage.grid, closed=cage.closed,
+    )
     for island in cage.islands:
         start = len(out.faces)
         for f in island:
@@ -611,7 +616,9 @@ def loft(
         gap = ordered(opening, 3, "opening")
         around_it = np.linspace(0, 2 * np.pi, 721) + (np.pi / 2 if opening_side == "back" else 1.5 * np.pi)
         grid = place(stations, shrink, around_it, around)[0][::-1]
-        return slab(grid, grid - grid_normals(grid) * thickness if thickness else None)
+        cage = slab(grid, grid - grid_normals(grid) * thickness if thickness else None)
+        cage.grid = grid
+        return cage
     points, across, deep, tangent, center = place(stations, shrink, full_ring(around))
     dense = np.linspace(stations[0], stations[-1], 256)
     rows = len(stations)
@@ -651,7 +658,7 @@ def loft(
     girth = np.linalg.norm(np.roll(reference, -1, axis=1) - reference, axis=2).sum(axis=1).mean()
     ids = np.arange(rows * around).reshape(rows, around)
     u, v = girth * (np.column_stack([turned, turned[:, 0] + 2 * np.pi]) - np.pi / 2) / (2 * np.pi), np.interp(levels, dense, run)
-    cage = Cage(points.reshape(-1, 3), [], [])
+    cage = Cage(points.reshape(-1, 3), [], [], grid=points.transpose(1, 0, 2), closed=True)
     for i in range(rows - 1):
         for j in range(around):
             k = (j + 1) % around

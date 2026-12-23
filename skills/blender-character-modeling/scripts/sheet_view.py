@@ -7,7 +7,6 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Vector
-from mathutils.kdtree import KDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import VIEWS
@@ -203,19 +202,6 @@ def view_of(args):
     if args.view not in views:
         raise ValueError(f"The study has no view named {args.view!r}. Views: {sorted(views)}")
     return views[args.view]
-
-
-def tree_of(points):
-    tree = KDTree(len(points))
-    for k, (x, y) in enumerate(np.asarray(points).tolist()):
-        tree.insert((x, y, 0), k)
-    tree.balance()
-    return tree
-
-
-def reach_of(points, tree):
-    found = [tree.find((x, y, 0)) for x, y in np.asarray(points).tolist()]
-    return np.array([f[2] for f in found]), np.array([f[1] for f in found])
 
 
 class SheetView:

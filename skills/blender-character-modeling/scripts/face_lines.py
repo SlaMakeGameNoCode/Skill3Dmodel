@@ -7,6 +7,7 @@ NEEDED = {"profile", "throat", "jaw", "jawline", "neck", "eye", "mouth", "ear"}
 SOFT = 0.2
 CHEEK = 1.45
 PRESSED = 0.06
+APART = 0.03
 HUMAN = {"eyes": 0.45, "breadth": 0.66, "length": 0.86, "brow": 0.11, "neck": 1.06, "crown": 2.1}
 
 
@@ -111,24 +112,23 @@ class Face:
                 found[name] = np.array([depth.min(), depth.max()] if name == "eye" else [depth.max()]) - wanted
         return found
 
-    def correct(self, surface):
-        for name, gap in self.off(surface).items():
-            self.miss[name] += gap
+    def correct(self, off):
+        for name, gap in off.items():
+            self.miss[name] = self.miss[name] + gap
         self.aim()
 
-    def settled(self, surface):
+    def settle(self, off, miss):
+        self.miss = miss
+        self.aim()
+        self.gaps = {name: round(float(np.abs(gap).max()), 4) for name, gap in off.items()}
+        for name, gap in self.gaps.items():
+            if gap > APART * self.tall:
+                print(f"look at the {name}: the two views draw it {gap} apart in depth. The head keeps the front view and comes as close to the side view as it can")
         deep, spot = max(self.pressed)
         if deep > PRESSED * self.tall:
-            raise ValueError(
-                f"The hair volume cuts {deep:.4f} into the head at {np.round(spot, 3).tolist()}. Hair lies outside the skull: "
-                "raise, widen or deepen the volume there, give its section a higher power, or lower gap. A design with a smaller skull takes its proportions in human"
-            )
-        self.gaps = {name: round(float(np.abs(gap).max()), 4) for name, gap in self.off(surface).items()}
-        far = [f"the {name} by {gap}" for name, gap in self.gaps.items() if gap > 0.03 * self.tall]
-        if far:
-            raise ValueError(
-                f"No face carries both views: the side view misses the front view at {', '.join(far)}. Check those outlines and axis_x of both views. "
-                "When hair covers one end of such a line in one of the views, leave its _side curve out of the head"
+            print(
+                f"look at the hair volume: it cuts {deep:.4f} into the head at {np.round(spot, 3).tolist()}, and the skull gave way. "
+                "Raise, widen or deepen the volume there, or lower gap"
             )
 
     def build_middle(self, profile, throat):

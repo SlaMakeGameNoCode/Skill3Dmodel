@@ -235,9 +235,14 @@ class Net:
         flat = np.zeros((n, n))
         flat[a, b] = flat[b, a] = -membrane
         flat[np.arange(n), np.arange(n)] = -flat.sum(axis=1)
-        side = plate.copy()
-        side[middle] = 0
-        return side.T @ side + flat, plate.T @ plate + flat
+        side, whole = flat.copy(), flat
+        for row in range(n):
+            near = np.flatnonzero(plate[row])
+            square = np.outer(plate[row, near], plate[row, near])
+            whole[np.ix_(near, near)] += square
+            if not middle[row]:
+                side[np.ix_(near, near)] += square
+        return side, whole
 
     def settle(self, surface, rounds=8, membrane=0.02):
         q = np.array(self.q)
@@ -460,10 +465,15 @@ def skull_of(face, socket=0.0035, lips=(0.0004, 0.0007), bumps=()):
 
 
 def fitted(face, rounds=5, **look):
+    tries = []
     for turn in range(rounds + 1):
         skull = skull_of(face, **look)
-        surface = lambda spots: skull(skull.front(spots))
-        face.correct(surface) if turn < rounds else face.settled(surface)
+        off = face.off(lambda spots: skull(skull.front(spots)))
+        tries.append((max((np.abs(gap).max() for gap in off.values()), default=0.0), off, dict(face.miss)))
+        if turn < rounds:
+            face.correct(off)
+    _, off, miss = min(tries, key=lambda found: found[0])
+    face.settle(off, miss)
     return face
 
 

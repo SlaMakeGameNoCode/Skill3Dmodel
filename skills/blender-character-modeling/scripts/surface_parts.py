@@ -211,6 +211,8 @@ def strip(
     follow=True,
 ):
     line = np.asarray(line, float)
+    if closed and np.allclose(line[0], line[-1]):
+        line = line[:-1]
     if len(line) < 2:
         raise ValueError("A strip needs at least two traced points")
     fine, length = np.linspace(0, 1, 60), distance_along(np.vstack([line, line[:1]]) if closed else line)[-1]
@@ -264,7 +266,7 @@ def edge_line(grid, edge, inset, start, stop):
     depth = np.stack([distance_along(lines[:, k]) for k in range(lines.shape[1])], axis=1)
     out = np.array([[np.interp(inset, depth[:, k], lines[:, k, i]) for i in range(3)] for k in range(lines.shape[1])])
     run = distance_along(out)
-    at = np.linspace(start * run[-1], stop * run[-1], 40)
+    at = np.linspace(start * run[-1], stop * run[-1], max(40, 2 * len(out)))
     return np.stack([np.interp(at, run, out[:, i]) for i in range(3)], axis=1)
 
 
