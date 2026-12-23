@@ -22,7 +22,7 @@ For a full HIGH → LOW build, the order is **1. Study → 2. Outline → 3. Det
 
 ## From a turnaround to a model
 
-![Sheet, outlines, skull and face mesh, model, and outlines over the model](skills/blender-character-modeling/references/doll-steps.jpg)
+![Sheet, outlines, skull and face mesh, model, and outlines over the model](skills/blender-character-modeling/references/cheongsam-steps.jpg)
 
 | Step | What happens |
 | --- | --- |
@@ -32,17 +32,32 @@ For a full HIGH → LOW build, the order is **1. Study → 2. Outline → 3. Det
 | Whole figure | Beside the reference in every view and from four sides the picture leaves out. Everything left over from the parts is settled in one pass |
 | Finish | Colors, projected folds, every part enlarged beside the sheet, one measured comparison and a last mesh audit |
 
-[Read the picture](skills/blender-character-modeling/references/outline.md) and [Sculpt the parts](skills/blender-character-modeling/references/build-parts.md) explain the work. The [doll](skills/blender-character-modeling/references/doll/) in the picture is a complete example: a sheet, its curves and a script of about 70 lines.
+[Read the picture](skills/blender-character-modeling/references/outline.md) and [Sculpt the parts](skills/blender-character-modeling/references/build-parts.md) explain the work, with pictures of the same character at every step. Column 3 is the bald head as its script builds it, columns 4 and 5 show the finished model with closures, folds and painted colors.
 
 ![Dressed character from the front, the front left and the back, built by one script](skills/blender-character-modeling/references/cheongsam.jpg)
 
-[cheongsam.py](skills/blender-character-modeling/references/cheongsam/cheongsam.py) builds this character with the same functions: 98 meshes, all quads, in about ten seconds. It holds the numbers read off the sheet and stops at the whole figure, before closures, folds and painted colors.
+[cheongsam.py](skills/blender-character-modeling/references/cheongsam/cheongsam.py) builds this character with the same functions: 98 meshes, all quads, in about ten seconds. It holds the numbers read off the sheet and stops at the whole figure, before closures, folds and painted colors. The [doll](skills/blender-character-modeling/references/doll/) beside it is a bare test figure, kept for the format of its files.
+
+## How it is done, in pictures
+
+Every step names the pictures to open before its numbers are typed: [Pictures for every step](skills/blender-character-modeling/references/pictures.md). They come with eight pages on form and edge flow, drawn from 87 videos about how anime game characters are modeled:
+
+| Page | Answers |
+| --- | --- |
+| [Head and face](skills/blender-character-modeling/references/parts/head.md), [eyes, mouth, ears](skills/blender-character-modeling/references/parts/eyes-mouth-ears.md) | What the far cheek does at three quarters, how an eye is stacked, where the loops of a face run |
+| [Hair](skills/blender-character-modeling/references/parts/hair.md) | Masses, one lock, hair as one closed mesh, braids |
+| [Body](skills/blender-character-modeling/references/parts/body.md), [hands and feet](skills/blender-character-modeling/references/parts/hands-feet.md) | What an outline does between two rows, how a hand or foot is grown from a hexagon |
+| [Clothes, shoes, accessories](skills/blender-character-modeling/references/parts/clothes.md) | Layers, folds, frills, lace, what to build and what to paint |
+| [The mesh of a game character](skills/blender-character-modeling/references/game-mesh.md) | Where studios put their edges, how a row ends, counts per part, joints |
+| [Normals, seams, triangles, paint](skills/blender-character-modeling/references/game-surface.md) | Where to cut each part, how to read a bad layout |
+
+Most of the pictures are frames of those videos by [2AM](https://www.youtube.com/@2amgoodnight), cropped and labeled for study. The models in them belong to 2AM and to Kuro Games, HoYoverse, MICA Team, Hypergryph, Amazing Seasun Games, Hotta Studio, Pan Studio and Silver Studio. The foot of every picture names the video with the time, the character and its maker. The [credits](skills/blender-character-modeling/references/pictures/README.md) list them all.
 
 ## The order is checked
 
 A written order alone did not hold: twice an agent read the steps, skipped the study and typed a figure from memory. The tools now look for the result of each step before they run.
 
-- **Before the first part.** `Figure`, `overlay.py` and `silhouette_check.py` open once every close-up is listed with the number printed above it, the rows are read and the curves of the face are traced, from the front and from the side.
+- **Before the first part.** `Figure`, `overlay.py` and `silhouette_check.py` open once every close-up is listed with the number printed above it, the rows are read and the curves of the face are traced, from the front and from the side. The pictures of how a head is done are opened too, and those of hair, body and clothes before the hair.
 - **Before the hair.** `Figure.save` holds back everything beyond the face until `head_check.py` has set the bald head beside a human head at 0, 20, 40, 60 and 90 degrees, the skull and the cheek pass their measurements and the differences are written down. No front or side view shows either. The cheek is typed by hand from the human one and shrunk to the drawn outline, and `proportions.py` lays an average drawn skull, ear and nape inside the hair of the sheet.
 - **Part by part.** `part_check.py` photographs the finished, colored model in the frame of every close-up and sets it beside the sheet: hair from the front and the back, hands, the back of a coat, skirt, bag, shoes. The agent writes for every item whether it is the same or what differs, then corrects it or says why it stays. Nothing is scored.
 - **Before the handover.** `deliver.py` writes the final file once those lines are settled for this very build, every listed item has its object, no part hangs free, the mesh passes, the outline fits in every view and the sheet's colors are on the model. A difference that stays is handed over with its reason.

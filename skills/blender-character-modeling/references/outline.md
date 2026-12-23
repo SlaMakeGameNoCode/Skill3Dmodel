@@ -10,7 +10,7 @@ run trace_sheet --study "$PWD/study" --curves "$PWD/face.json" --out "$PWD/face-
 python3 "$SKILL/scripts/steps.py" study
 ```
 
-`SKILL` is the skill's directory. Each command takes seconds and writes a new directory, so number the attempts. Give Blender absolute paths and work outside `/tmp`: a sandboxed Blender, such as the Flatpak, starts in its own folder and has a `/tmp` of its own. The last command prints which steps are done and the exact command for the next one, and so does the end of every tool. The [doll](doll/) holds a finished `views.json` and `curves.json` to copy from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need. Its [items.md](doll/items.md) is a finished list.
+`SKILL` is the skill's directory. Each command takes seconds and writes a new directory, so number the attempts. Give Blender absolute paths and work outside `/tmp`: a sandboxed Blender, such as the Flatpak, starts in its own folder and has a `/tmp` of its own. The last command prints which steps are done and the exact command for the next one, and so does the end of every tool. The [doll](doll/), a bare test figure, holds a finished `views.json` and `curves.json` to copy the format from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need. Its [items.md](doll/items.md) is a finished list.
 
 **Coordinates.** Positions are `[across, z]` in Blender units. Across is X in a front or back view and Y in a side view. The character faces negative Y, its left side lies at positive X and the ground at Z 0. A number read here goes into the character script as it is.
 
@@ -50,9 +50,15 @@ Read `axis_x` from three features on the midline, such as nose tip, chin and col
 
 ## Look and list
 
+![Close-ups with a ruler, rows read as numbers](pictures/03-study.jpg)
+
+A is a close-up of the head under a grid, with its own number above it. It comes in two halves because the plaits reach far out. B is the face from the side, enlarged further. In C every row of the front view is marked where the color changes, which is what [the rows](#read-the-rows-as-text) print as text.
+
 The study writes `items.md` beside `views.json`, with one heading per close-up. Open every close-up, in this order: head from the front, face, head from the side and back, torso, hips, legs, shoes, hands, then the back. Cut your own where 4 to 7 times is not enough, for example an eye at 20 times.
 
 Under each heading copy the number printed above the picture, then write one line per item: its name, what it is attached to, what covers it, what lies under it. Look for second layers, linings, folds, seams, trim, laces, buckles, chains, soles and the inside of collars. The list is complete when nothing in the close-ups is missing from it.
+
+Under `## Sheets` stand the [pictures of how it is done](pictures.md) that the tools ask for. Open each one and copy the number at its top right behind its name: those of step 7 before the first part, those of steps 8 to 10 before the hair.
 
 ```markdown
 ## 03-body-front+left.png
@@ -81,6 +87,10 @@ This step makes the first build land close, and `Figure` opens once the rows cov
 For the other parts write a short table from the rows. Each line is one section: height, half width from the front view, front edge and back edge from the side view. Six to twelve sections carry a torso, a sleeve or a skirt. Put them where the outline bends.
 
 ## Find the lines of every item
+
+![Lines of every item, curves of the face](pictures/05-lines.jpg)
+
+In A and B the outer contour is red, every inner line blue. C and D are the curves of the face as you type them, each lying in the middle of its ink stroke or on the border of its color.
 
 Open `outline-<view>.png`. The study drew the outer contour in red and every inner line in blue over the picture. Go through your list in one order: **outer contour, face, hair, body, clothes, accessories**, and find each item in it. These lines are what the overlay lays over the model later, so nothing has to be drawn twice.
 

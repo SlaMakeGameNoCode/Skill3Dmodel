@@ -64,4 +64,4 @@ Shares of the height from the ground to the crown of the skull, without the hair
 
 An angle an artist names is a label. Two faces drawn as 45 and 70 degrees turned out to be turned by about 30 and 48. For `turn` in `views.json` divide the distance between the two irises by their distance in the front view: 0.94 is 20 degrees, 0.87 is 30, 0.77 is 40, 0.64 is 50.
 
-The drawn numbers were measured on four pages of a figure drawing course, the human ones on the [GNM head and body](parametric-body.md). They are averages of one style. A chibi or a realistic design needs its own: read what the sheet shows and let `--eyes` and `--at` follow it.
+The drawn numbers were measured on four pages of a figure drawing course in the Vietnamese edition by Limzimart, whose drawings are not included here, the human ones on the [GNM head and body](parametric-body.md). They are averages of one style. A chibi or a realistic design needs its own: read what the sheet shows and let `--eyes` and `--at` follow it.

@@ -28,11 +28,13 @@ on build-01.blend blender_review --exclude-modifier '^(Outline|Subdivision)$' --
 
 `Figure` takes the curves of the face as its second argument and finds the study through them. `Not yet` means that a step of [Read the picture](outline.md) is open. The message names it.
 
-The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a whole figure. [cheongsam.py](cheongsam/cheongsam.py) is a dressed character of 98 meshes in about 220 lines, with plaits, ribbons, trousers cut along a line, bracelets and platform shoes. It stops at the whole figure, before closures, folds and painted colors. Take its way of writing, not its numbers. Put each group of parts in its own function, and number every build.
+[cheongsam.py](cheongsam/cheongsam.py) is a complete script of this kind: a dressed character of 98 meshes in about 220 lines, with plaits, ribbons, trousers cut along a line, bracelets and platform shoes. It stops at the whole figure, before closures, folds and painted colors. Take its way of writing, not its numbers. Put each group of parts in its own function, and number every build. The [doll](doll/doll.py) calls each function once, in 70 lines, on a bare test figure.
 
 `overlay.py` writes one picture per view with three panels: the reference, the model, and the lines of the picture over the model. `turned.png` shows the four three-quarter sides. `--close VIEW,A0,A1,Z0,Z1` enlarges an area under a grid in Blender units, so the gap between a line and the model is read off as the number to change. VIEW is a view of the sheet or degrees round the model: 45 is its front left. `--curves face-01/curves.json` shows your own curves in place of the lines found in the picture.
 
 ## One part at a time
+
+Open [its pictures](pictures.md) first and read the page beside them.
 
 1. Type its numbers from the rows and the close-ups.
 2. Build, then open the overlay in every view that shows the part and one turned close-up.
@@ -44,6 +46,10 @@ The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a
 Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. With the rows of every part read and the head standing, you can also type all other parts before the next build and take the leftovers from its overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the head check, then the overlay and the wireframe after the hair and for the whole figure, and keep building while they look.
 
 ## The leftover list
+
+![Sheet, model, lines over the model, turned sides](pictures/11-whole-figure.jpg)
+
+A shows the sheet, the model and the lines of the sheet over the model, B the four turned sides that no sheet shows, C the head at 45 degrees. Write down what you see in all three.
 
 Once the whole figure stands, settle the list in one pass over all parts: first what changes the silhouette, then the face, then gaps and layers that poke through, then red quads. Change every number you can see to be wrong, build once, look once. A second pass covers what the first one uncovered. End each settled line with `-> ` and what you did. Then paint the [colors](#colors-and-folds), [set every part beside the sheet](#set-every-part-beside-the-sheet) and [hand over the model](tools.md#hand-over-the-model).
 
@@ -70,6 +76,8 @@ Once the whole figure stands, settle the list in one pass over all parts: first 
 - `f.borrow("head-07.blend")` takes finished parts from an earlier file, so a build stays quick.
 
 ## Bald head
+
+Look first: [Head and face](parts/head.md), [Eyes, mouth, ears](parts/eyes-mouth-ears.md).
 
 ```python
 CHEEK = {"chin": [25, 44, 61, 77, 91], "mouth": [28, 52, 70, 84, 95], "nose": [34, 57, 81, 95, 98], "eye": [30, 54, 78, 92, 99], "brow": [27, 51, 74, 91, 98]}
@@ -102,6 +110,10 @@ Start between the two columns, near the right one for a drawn face and near the 
 
 ### Set it beside a human head
 
+![The bald head beside a human head](pictures/07-human-head.jpg)
+
+The upper row is your head, here the one of the cheongsam, the lower one the human measure at the same angle. Read 20, 40 and 60 degrees first: forehead, dip at the eye, cheek, chin. Her hair hides this skull completely, and it still keeps to the red line at 90 degrees.
+
 ```bash
 on build-01-head.blend head_check --study "$PWD/study" --out "$PWD/head-01"
 ```
@@ -132,6 +144,8 @@ One or two rounds are enough. A later nudge under a fortieth of the way from chi
 
 ## Hair
 
+Look first: [Hair](parts/hair.md).
+
 1. **Shell.** Sections of the whole hair mass, inside the drawn outline by the thickness of the locks. It carries every lock, so that a lock is placed by where it lies on the head and hugs it by itself.
 2. **Cap and scalp.** The shell cut along the hairline, plus `scalp(face)` in hair color, so no skin shows between two locks.
 3. **Locks, large to small.** Crown, back, sides, fringe, then flicks. Read the two edges of each lock off the close-up of the head and type four to eight points per edge. With both views use `band(two_views(front, side))`. With one view lay it on the shell, or give `depth` as rows `[fraction of the run, depth]`.
@@ -142,11 +156,15 @@ Tips stay narrow and follow the direction of the lock. Fine strands belong to th
 
 ## Hands, arms and legs
 
+Look first: [Body](parts/body.md), [Hands and feet](parts/hands-feet.md).
+
 - Take the hand from the [parametric body](parametric-body.md): cut it at the wrist, scale it to the drawn length, turn it until the longest finger and the thumb lie on the picture in both views, and bend the fingers by eye.
 - Arms and legs: one section every few centimeters, and three to four rows close together at elbow and knee. Carry each limb a little into the sleeve, skirt or shoe that hides its end.
 - Hips under a skirt, a coat or wide trousers: type the trunk that [`proportions.py`](proportions.md#body) printed, with a waist or a hem the sheet shows pinned by `--at`, and start the legs inside it.
 
 ## Clothes and shoes
+
+Look first: [Clothes, shoes, accessories](parts/clothes.md).
 
 - Build from the skin outward: shirt, vest, trousers, coat, collar, belt. Each layer reads the one below, with 3 to 5 mm between them.
 - When two views disagree about one garment at one height, look for a second layer before you average.
@@ -166,6 +184,10 @@ Set each one on the part that carries it. Thin flat pieces such as a guard or a 
 - Project after the loops are final. A changed mesh has new UVs and needs the projection again.
 
 ## Set every part beside the sheet
+
+![Every area beside the sheet](pictures/13-beside-the-sheet.jpg)
+
+The sheet stands on the left, the model on the right, under one grid. The outline of this figure fits, and every pair still has a line to write. In A the side lock ends in a step and leaves a gap before the ear, where the sheet draws one slanted edge. In B the ribbon is whole, on the sheet it is split in two. In C the rings sit lower and the trim round the armhole is thicker than drawn.
 
 ```bash
 on painted-12.blend part_check --study "$PWD/study" --out "$PWD/parts-01"

@@ -35,6 +35,16 @@ class Gate(unittest.TestCase):
             "views_file": "../views.json", "figures": FIGURES, "close_ups": {name: steps.seal(name, number) for name, number in NUMBERS.items()},
         }), encoding="utf-8")
         self.steps = steps.Steps(self.study)
+        kept, steps.PICTURES = steps.PICTURES, self.root / "pictures"
+        self.addCleanup(setattr, steps, "PICTURES", kept)
+
+    def hang(self, **own):
+        steps.PICTURES.mkdir()
+        index = {}
+        for name, (numbers, must) in own.items():
+            (steps.PICTURES / f"{name}.jpg").write_bytes(b"")
+            index[f"{name}.jpg"] = {"steps": numbers, "title": name, "seal": steps.seal(f"{name}.jpg", 321), "source": [], **({"must": True} if must else {})}
+        (steps.PICTURES / "index.json").write_text(json.dumps(index), encoding="utf-8")
 
     def read(self):
         self.steps.items.write_text(written(), encoding="utf-8")
@@ -208,6 +218,78 @@ class Gate(unittest.TestCase):
         self.assertNotIn("/parts/head.png", unread)
         self.answer("body", "two", "- Hat: same", "- Shoe: same", "- the rest: same")
         self.assertEqual(self.steps.before_handover("two"), [])
+
+    def test_the_pictures_of_a_step_are_opened_before_it(self):
+        self.hang(cheek=([7], True), brow=([7], False), lock=([8, 15], True), seam=([19], True))
+        self.read()
+        self.steps.open_list()
+        text = self.steps.items.read_text(encoding="utf-8")
+        self.assertIn("\n## Sheets\n- cheek.jpg:\n- lock.jpg:\n", text)
+        self.assertLess(text.index("## Sheets"), text.index("## Leftovers"))
+        self.assertEqual(list(self.steps.seen()), list(NUMBERS))
+        found, = self.steps.before_build()
+        self.assertIn("cheek.jpg", found)
+        self.assertNotIn("lock.jpg", found)
+        self.assertNotIn("brow.jpg", found)
+        self.steps.items.write_text(text.replace("- cheek.jpg:", "- cheek.jpg: 322"), encoding="utf-8")
+        self.assertEqual(len(self.steps.before_build()), 1)
+        self.steps.items.write_text(text.replace("- cheek.jpg:", "- cheek.jpg: 321"), encoding="utf-8")
+        self.assertEqual(self.steps.before_build(), [])
+        self.assertIn("1 of 2 opened", "\n".join(self.steps.summary()))
+        self.steps.note(head="head.npz", picture="head.png", number=654, explained=None)
+        self.steps.open_head()
+        text = self.steps.items.read_text(encoding="utf-8").replace("## Bald head\nnumber:", "## Bald head\nnumber: 654")
+        for name in ("20", "40", "60", "user"):
+            text = text.replace(f"- {name}:", f"- {name}: seen")
+        self.steps.items.write_text(text, encoding="utf-8")
+        self.assertEqual(self.steps.before_hair(), [])
+        self.assertIn("lock.jpg", self.steps.before_parts()[0])
+        self.assertIn("Steps 8 to 10, sheets", self.steps.next_step())
+        self.steps.items.write_text(text.replace("- lock.jpg:", "- lock.jpg: 321"), encoding="utf-8")
+        self.assertEqual(self.steps.before_parts(), [])
+        self.assertIn("parts/hair.md", self.steps.next_step())
+        (steps.PICTURES / "cheek.jpg").unlink()
+        self.steps.items.write_text(text.replace("- cheek.jpg: 321\n", "").replace("- lock.jpg:", "- lock.jpg: 321"), encoding="utf-8")
+        self.assertEqual(self.steps.before_build(), [])
+
+    def test_an_older_list_gets_the_pictures_too(self):
+        self.read()
+        self.hang(cheek=([7], True))
+        self.assertIn("as in `- cheek.jpg: 123`", self.steps.before_build()[0])
+        self.steps.open_list()
+        text = self.steps.items.read_text(encoding="utf-8")
+        self.steps.open_list()
+        self.assertEqual(self.steps.items.read_text(encoding="utf-8"), text)
+        self.assertEqual(text.count("## Sheets"), 1)
+
+    def test_every_bundled_picture_has_its_place(self):
+        folder = SCRIPTS.parent / "references" / "pictures"
+        index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+        named = (SCRIPTS.parent / "references" / "pictures.md").read_text(encoding="utf-8")
+        self.assertLessEqual({path.name for path in folder.glob("*.jpg")}, set(index))
+        for name, own in index.items():
+            self.assertIn(f"(pictures/{name})", named)
+            self.assertTrue(own["source"] and all(1 <= number <= 23 for number in own["steps"]), name)
+            self.assertEqual(sum(steps.seal(name, number) == own["seal"] for number in range(100, 1000)), 1, name)
+        asked = [number for own in index.values() if own.get("must") for number in own["steps"]]
+        self.assertLessEqual({7, 8, 9, 10}, set(asked))
+
+    def test_every_bundled_picture_names_its_source(self):
+        folder = SCRIPTS.parent / "references" / "pictures"
+        index = json.loads((folder / "index.json").read_text(encoding="utf-8"))
+        credits = (folder / "README.md").read_text(encoding="utf-8")
+        self.assertEqual({path.name for path in folder.glob("*.jpg")}, set(index))
+        for name, own in index.items():
+            rows = [row for row in credits.splitlines() if f"]({name}) |" in row]
+            self.assertEqual(len(rows), len(own["source"]), name)
+            for row, source in zip(rows, own["source"]):
+                if source.startswith("video "):
+                    _, link, shown = source.split(", ", 2)
+                    self.assertTrue(link.startswith("https://youtu.be/"), source)
+                    self.assertIn(link, row)
+                    self.assertIn(shown, row)
+                else:
+                    self.assertIn(source, row)
 
     def test_the_list_survives_another_study(self):
         self.steps.open_list()

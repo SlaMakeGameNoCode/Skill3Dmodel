@@ -310,6 +310,17 @@ def read_rows(root, place):
     together(*(lambda name=name: tool(root, "measure_sheet", f"rows-{name}", *rows, "--view", name) for name in ("front", "side")))
 
 
+def opened(place):
+    found = steps.Steps(place / "study")
+    wanted = steps.sheets(7, 8, 9, 10, must=True)
+    text = found.items.read_text(encoding="utf-8")
+    if wanted:
+        assert f"\n## {steps.SHEETS}\n" in text, text
+    for name, own in wanted.items():
+        text = text.replace(f"- {name}:\n", f"- {name}: {next(n for n in range(100, 1000) if steps.seal(name, n) == own['seal'])}\n")
+    found.items.write_text(text, encoding="utf-8")
+
+
 def compared(place, answer="shown, no answer yet"):
     found = steps.Steps(place / "study")
     number = found.notes("head")[-1]["number"]
@@ -353,6 +364,7 @@ def test_angled(root):
     number = next(n for n in range(100, 1000) if steps.seal(name, n) == sealed)
     listed = (place / "items.md").read_text(encoding="utf-8")
     (place / "items.md").write_text(listed.replace(f"## {name}\nnumber:\n", f"## {name}\nnumber: {number}\n- nothing new\n"), encoding="utf-8")
+    opened(place)
     drawing = place / "drawing/curves.json"
     together(
         lambda: blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "curves.json", "--out", drawing.parent),
@@ -386,6 +398,7 @@ def test_hidden(root):
         lambda: blender(SCRIPTS / "trace_sheet.py", *study, "--curves", place / "curves.json", "--out", drawing.parent),
         lambda: read_rows(root, place),
     )
+    opened(place)
     assert "the marks rise from the ground to the chin" in crossing and not (root / "crossing").exists(), crossing
     assert {p.name for p in (root / "hidden").iterdir()} == {"head-front.png", "head-side.png", "body-front.png", "body-side.png", "hidden.json"}
     assert "Pass eyes=0.44, breadth=0.75 to Face" in said and "crown at z 0.98" in said, said
@@ -443,7 +456,8 @@ def test_doll(root):
     listed = (place / "items.md").read_text(encoding="utf-8")
     said = blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--only-sheet", "--out", place / "study")
     assert "Step 4, rows" in said and "Step 6, curves" in said and "Step 3" not in said, said
-    assert (place / "items.md").read_text(encoding="utf-8") == listed
+    assert ("Step 7, sheets" in said) == bool(steps.sheets(7, must=True)), said
+    assert re.sub(rf"\n## {steps.SHEETS}\n(?:- .*:\n)*", "", (place / "items.md").read_text(encoding="utf-8")) == listed
     trace = ["--study", place / "study", "--curves", place / "curves.json", "--close", "front,0,0.1,0.78,0.88,0.01"]
     said = blender(SCRIPTS / "trace_sheet.py", *trace, "--out", drawing.parent)
     assert "look at" not in said, said
@@ -456,6 +470,7 @@ def test_doll(root):
     assert "look at Neck" in said, said
     assert "Not yet" in early and "Step 4, rows: front" in early and not model.exists(), early
     read_rows(root, place)
+    opened(place)
     bald = model.with_name("doll-head.blend")
     said = blender(place / "doll.py", drawing, model, fail=True)
     assert "13 parts are left out" in said and "head_check.py" in said and bald.exists() and not model.exists(), said

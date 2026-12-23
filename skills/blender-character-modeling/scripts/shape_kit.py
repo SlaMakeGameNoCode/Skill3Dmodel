@@ -300,7 +300,7 @@ class Figure:
         if self.steps is None or bald is None:
             return [], []
         points = base_mesh(bald)[0]
-        reasons = self.steps.before_hair()
+        reasons = self.steps.before_parts()
         far = 0 if reasons else moved(points, self.steps.notes("head")[-1]["head"])
         if far > MOVED:
             reasons = [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye since it was checked, so look at it again"]
@@ -327,7 +327,7 @@ class Figure:
         print(f"{path.name}: {len(self.objects)} meshes, {sum(len(obj.data.polygons) for obj in self.objects)} quads")
         if reasons:
             run = self.steps.on_model("head_check", "--out", path.parent / f"{path.stem}-check", model=path)
-            note = f"Not yet. The hair and everything after it wait for the bald head, so {path.name} holds the head and what lies on the face. {len(names)} parts are left out, first {', '.join(names[:4])}.\n" if later else ""
+            note = f"Not yet. The hair and everything after it wait for the step named below, so {path.name} holds the head and what lies on the face. {len(names)} parts are left out, first {', '.join(names[:4])}.\n" if later else ""
             fresh = "copy the number" in reasons[0] or "Still empty" in reasons[0]
             print(note + reasons[0].partition(" Run on the file")[0] + ("" if fresh else f"\nCheck this file: {run}"), flush=True)
             if later:

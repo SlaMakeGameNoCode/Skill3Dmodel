@@ -33,7 +33,7 @@ Keep a low-resolution, editable blockout while camera and proportion judgments a
 
 ## Close and join a quad cage
 
-The two layouts that most often look right in a count and wrong in a picture are a **fan that closes an end on one point** and a **latitude-longitude sphere**. The layouts below replace both, keep poles few and put them on calm surfaces. The functions of `shape_kit.py` build this way. Read every wireframe against this table.
+The two layouts that most often look right in a count and wrong in a picture are a **fan that closes an end on one point** and a **latitude-longitude sphere**. The layouts below replace both, keep poles few and put them on calm surfaces. The functions of `shape_kit.py` build this way. Read every wireframe against this table. The pictures of [Edges of the face](parts/head.md#edges-of-the-face), [hair](parts/hair.md#edges-of-finished-hair) and [hands and feet](parts/hands-feet.md) show the same places on finished game models.
 
 | Place | Loops | Poles |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Check on the saved file. If the character will blink, speak or bend, close the l
 
 ## Retopology and pose testing
 
-Choose topology for the actual deformation and runtime budget. Keep a high-resolution sculpt as the bake source when remeshing. Preserve the original vertex count and order for existing morph targets unless explicitly rebuilding them. For a modifier-based mesh, inspect both the base cage and evaluated result.
+Choose topology for the actual deformation and runtime budget. Keep a high-resolution sculpt as the bake source when remeshing. Preserve the original vertex count and order for existing morph targets unless explicitly rebuilding them. For a modifier-based mesh, inspect both the base cage and evaluated result. [Joints](game-mesh.md#joints) has pictures and counts.
 
 | Region | Edge flow and check |
 | --- | --- |

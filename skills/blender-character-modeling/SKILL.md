@@ -18,8 +18,8 @@ Every step of a new character leaves a trace in the study folder or in `items.md
 
 | Tool | Opens when |
 | --- | --- |
-| `shape_kit.Figure`, `overlay.py`, `silhouette_check.py` | Every close-up is opened and listed, the rows are read and the curves of the face are traced, each from the front and from the side |
-| `Figure.save`, for hair and everything after it | The bald head stood beside the bundled human head at five angles, its skull and cheek passed, and `items.md` says what differs and what the user said |
+| `shape_kit.Figure`, `overlay.py`, `silhouette_check.py` | Every close-up is opened and listed, the rows are read and the curves of the face are traced, each from the front and from the side. The bold [pictures](references/pictures.md) of step 7 are opened |
+| `Figure.save`, for hair and everything after it | The bald head stood beside the bundled human head at five angles, its skull and cheek passed, and `items.md` says what differs and what the user said. The bold pictures of steps 8 to 10 are opened |
 | `part_check.py`, which sets every part beside the sheet | Every item names the object that carries it, the leftover list is settled and the colors of the sheet are on the model |
 | `deliver.py` | Every item was compared with the sheet on this very build and is the same or stays different for a reason you wrote, no part hangs free, the head is the one that was checked, the mesh passes and the outline fits in every view |
 
@@ -59,6 +59,8 @@ This phase is done when every item on the list has been found in the line pictur
 
 Work from the inside out, because hair needs the skull under it and cloth needs the body under it. For every part: type its numbers, build, lay the lines of the picture over it, nudge once or twice, then [read its wireframe](references/tools.md#audit-edge-flow), repair it once, write its object behind the item in `items.md` and go on. Repair a fan that closes on one point or a latitude-longitude sphere at once, because the next parts repeat it. A few skewed quads go on the leftover list.
 
+**Every step has its pictures.** [Pictures for every step](references/pictures.md) names them, the pages beside them say what to look for: [head and face](references/parts/head.md), [eyes, mouth, ears](references/parts/eyes-mouth-ears.md), [hair](references/parts/hair.md), [body](references/parts/body.md), [hands and feet](references/parts/hands-feet.md), [clothes, shoes, accessories](references/parts/clothes.md). Read the page of a part and open its pictures before you type the part. Each page ends with a short list of views to look at before you go on.
+
 7. **Bald head.** Skull, jaw, neck and ears, then eyes, lids, brows, nose and lips. The skull is a [human one](references/proportions.md#head) in a drawn character too, 0.66 to 0.70 of its height wide and 0.86 long. The height the hair adds stays with the hair. How deep the cheek is stands in no front or side view, so [type it by hand](references/build-parts.md#type-the-cheek), starting from the human head. Then set the head [beside the human head](references/build-parts.md#set-it-beside-a-human-head) with `head_check.py`. A face that comes out bigger than the drawing is shrunk by its measured outline. Show the user that picture before any hair.
 8. **Hair.** A shell around the skull first, then locks laid on it from root to tip.
 9. **Hands, arms, legs.** Hands come from the [parametric body](references/parametric-body.md) or an existing quad hand, scaled to the measured length. Where clothes hide the hips, build the [trunk](references/proportions.md#body) first and run the legs up into it.
@@ -73,17 +75,17 @@ HIGH is done when `deliver.py` says `READY` and the user has seen the pictures i
 
 Before a **HIGH → LOW** conversion, identify the actual detailed source for this character by file or collection and check it against the reference or intended pose. If it is missing during a new build, finish Phase 3 first. If the user asked to optimize an existing model and the source is unavailable, request that model. A picture, guide scene or rough blockout alone cannot establish a bake source.
 
-14. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
-15. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
+14. **Plan LOW.** Now use [Low-poly optimization](references/low-poly-optimization.md). [The mesh of a game character](references/game-mesh.md) shows where studios put their edges, how they change the count and how many rings each part gets. Map HIGH components to independent LOW parts or texture receivers. Allocate triangles by silhouette, motion, contact and paint needs. Respect the requested budget, UV policy and method limits.
+15. **Build topology.** Preserve HIGH. For quad-based work, fit continuous loops to the forms. Never substitute edge collapse for requested retopology. Take the loops of face, hair, hands, feet and clothes from the pictures of step 15. The [illustrated cat example](references/jade-guardian.md) shows face rows, finger webs, pole caps and UV layout. Its counts, pose and texture sizes are example-specific.
 16. **Check the editable cage.** Compare wireframes and silhouettes at matched angles, including face and hands. Inspect manifoldness, intersections and per-part counts. Pass the [edge flow audit](references/tools.md#audit-edge-flow). Save the quad master before splitting faces.
-17. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. Fix clipping, volume loss and shading breaks before final UVs.
+17. **Test required deformation.** For a moving character, prototype binding and check blinks, head motion, finger flexion and garment clearance at intermediate and extreme poses. [Joints](references/game-mesh.md#joints) shows the rows that keep a knee, an elbow and a shoulder in form. Fix clipping, volume loss and shading breaks before final UVs.
 
 ## Phase 5 — Surface the requested model
 
 Work on the mesh the user asked to receive. If it needs motion and Phase 4 was skipped, test deformation on that mesh before final UVs.
 
-18. **Normals.** Check smoothing and sharp edges. For LOW, verify any transferred normals against HIGH.
-19. **UVs.** Follow [Surfacing and delivery](references/surfacing-and-delivery.md) for texture sets, seams, texel density, distortion, overlap and mip padding. Respect existing paint and UV requirements.
+18. **Normals.** Check smoothing and sharp edges. A cel-shaded face and its hair need [calmer ones](references/game-surface.md#normals). For LOW, verify any transferred normals against HIGH.
+19. **UVs.** Follow [Surfacing and delivery](references/surfacing-and-delivery.md) for texture sets, texel density, distortion, overlap and mip padding, and the [seam table](references/game-surface.md#where-to-cut) for where to cut each part. Respect existing paint and UV requirements.
 20. **Delivery triangles when needed.** Keep the editable master. Apply the requested diagonal convention on the delivery copy and recheck corner UVs and normals.
 21. **Texture and shade.** Paint or set up the requested materials. For high-to-low baking, align verified donor and receiver copies, bake against the final split, check for projection misses before padding and inspect color, normals and outlines separately.
 
@@ -102,7 +104,7 @@ For a static reference, rotations you create reveal inconsistencies but cannot v
 
 ## Tools
 
-Resolve paths relative to this skill's directory, and give the commands absolute paths. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it. [cheongsam.py](references/cheongsam/cheongsam.py) is the script of a whole dressed figure.
+Resolve paths relative to this skill's directory, and give the commands absolute paths. [cheongsam.py](references/cheongsam/cheongsam.py) is the script of a whole dressed figure, the one in the [pictures](references/pictures.md) of the steps. The [doll](references/doll/) is a bare test figure: take the format of `views.json`, `curves.json` and `items.md` from it, nothing of its look.
 
 - `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame, draws the lines of every view and writes the close-ups.
 - `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.

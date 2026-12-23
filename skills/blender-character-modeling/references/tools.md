@@ -16,6 +16,7 @@ python3 "$SKILL/scripts/steps.py" study
 Step 3   items      17 of 17 close-ups listed, 58 items
 Step 4   rows       front 100%, left 98%, back 0%
 Step 6   curves     front 5, left 5, back 0
+Step 7   sheets     9 of 9 opened
 Step 7   bald head  checked beside the human head
 Step 8   parts      41 of 58 items built
 Step 11  leftovers  3 open of 9
@@ -25,7 +26,7 @@ Next, steps 8 to 10: 17 items in items.md name no object yet, first Bang, Side l
 Open again before you type their numbers: study/01-head-front.png, study/03-body-front.png
 ```
 
-`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
+`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
 
 ## Set the bald head beside a human one
 
@@ -257,7 +258,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ![Two cages of the same head](edge-flow.jpg)
 
-Both heads are all quads and share one silhouette. On the left, rows bunch into a band across the cheek, pass straight through the lips and leave the crown open. On the right, loops close around the eye, lips and ear root, spacing stays even, poles sit on the forehead and cheek, and a grid closes the crown.
+Both heads are all quads and share one silhouette. On the left, rows bunch into a band across the cheek, pass straight through the lips and leave the crown open. On the right, loops close around the eye, lips and ear root, spacing stays even, poles sit on the forehead and cheek, and a grid closes the crown. The [same picture with a whole figure below it](pictures/16-wireframe.jpg) shows how close and how far to look: single parts first, then front and three quarters.
 
 A cage passes when all of these hold. The script decides the first point, your eye the others.
 

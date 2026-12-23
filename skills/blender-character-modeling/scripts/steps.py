@@ -8,14 +8,17 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 BUNDLED = SCRIPTS.parent / "references"
+PICTURES = BUNDLED / "pictures"
 AXES = {"front": "x", "back": "x", "side_pos_x": "y", "side_neg_x": "y"}
 ENOUGH = 0.8
 REACH = 0.015
 LEFTOVERS = "Leftovers"
+SHEETS = "Sheets"
 HEAD = "Bald head"
 LOOK = "Look "
 REST = "the rest"
 LOOKS = "20", "40", "60", "user"
+PAGES = "hair", "body", "hands-feet", "clothes"
 HEAD_LINES = f"\n## {HEAD}\nnumber:\n" + "".join(f"- {name}:\n" for name in LOOKS)
 TEMPLATE = """# Items
 
@@ -33,6 +36,12 @@ def printed_number(picture, sheets):
 
 def seal(picture, number):
     return hashlib.sha256(f"{picture} {number}".encode()).hexdigest()[:16]
+
+
+def sheets(*numbers, must=False):
+    index = PICTURES / "index.json"
+    known = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    return {name: own for name, own in known.items() if {*numbers} & {*own["steps"]} and (own.get("must") or not must) and (PICTURES / name).is_file()}
 
 
 def read_items(path):
@@ -83,8 +92,11 @@ class Steps:
     def open_list(self):
         text = self.items.read_text(encoding="utf-8") if self.items.is_file() else TEMPLATE
         known = read_items(self.items)
-        at = min((text.find(f"\n## {name}") for name in (HEAD, LEFTOVERS) if f"\n## {name}" in text), default=len(text))
+        at = min((text.find(f"\n## {name}") for name in (SHEETS, HEAD, LEFTOVERS) if f"\n## {name}" in text), default=len(text))
         new = "".join(f"\n## {picture}\nnumber:\n" for picture in self.study["close_ups"] if picture not in known)
+        wanted = sheets(7, 8, 9, 10, must=True)
+        if wanted and SHEETS not in known:
+            new += f"\n## {SHEETS}\n" + "".join(f"- {name}:\n" for name in wanted)
         if new or LEFTOVERS not in known:
             tail = text[at:] if LEFTOVERS in known else text[at:].rstrip("\n") + f"\n\n## {LEFTOVERS}\n"
             self.items.write_text(text[:at].rstrip("\n") + "\n" + new + "\n" + tail.lstrip("\n"), encoding="utf-8")
@@ -102,7 +114,7 @@ class Steps:
         return bool(own)
 
     def seen(self):
-        return {name: own for name, own in read_items(self.items).items() if name not in (HEAD, LEFTOVERS) and not name.startswith(LOOK)}
+        return {name: own for name, own in read_items(self.items).items() if name not in (SHEETS, HEAD, LEFTOVERS) and not name.startswith(LOOK)}
 
     def items_of(self, picture):
         own = self.seen().get(picture, {"items": []})["items"]
@@ -160,6 +172,17 @@ class Steps:
                 unread.append(picture)
         return bare, unread
 
+    def unopened(self, *numbers):
+        said = dict(text.partition(":")[::2] for text, _ in read_items(self.items).get(SHEETS, {"items": []})["items"])
+        return [name for name, own in sheets(*numbers, must=True).items() if seal(name, said.get(name, "").strip()) != own["seal"]]
+
+    def before_sheets(self, label, *numbers):
+        names = self.unopened(*numbers)
+        return [
+            f"{label}, sheets: open these pictures of how it is done in {PICTURES} and copy the number at the top right of each "
+            f"into {self.items} under {SHEETS}, one line each, as in `- {names[0]}: 123`: {listed(names, 40)}. {BUNDLED / 'pictures.md'} names the page that explains each"
+        ] if names else []
+
     def rows_read(self):
         share = {}
         for name, figure in self.study["figures"].items():
@@ -199,14 +222,19 @@ class Steps:
             return f"Next: {reasons[0]}"
         reasons = self.before_hair()
         if reasons:
-            return f"Next: {reasons[0]}\nOpen again while you type the face: {listed(self.pictures('head', 'face', 'other'), 12)}"
+            how = f"{BUNDLED / 'parts/head.md'} and {BUNDLED / 'parts/eyes-mouth-ears.md'}"
+            return f"Next: {reasons[0]}\nOpen again while you type the face: {listed(self.pictures('head', 'face', 'other'), 12)}\nHow it is done, with pictures: {how}"
+        reasons = self.before_parts()
+        if reasons:
+            return f"Next: {reasons[0]}"
         waiting, where = [], []
         for picture, own in self.seen().items():
             names = [text.partition(":")[0] for text, made in own["items"] if not made and not repeats(text)]
             waiting += names
             where += [str(self.folder / picture)] if names and picture in self.study["close_ups"] else []
         if waiting:
-            return f"Next, steps 8 to 10: {len(waiting)} items in {self.items} name no object yet, first {listed(waiting)}.\nOpen again before you type their numbers: {listed(where, 4)}"
+            how = listed([str(BUNDLED / f"parts/{page}.md") for page in PAGES])
+            return f"Next, steps 8 to 10: {len(waiting)} items in {self.items} name no object yet, first {listed(waiting)}.\nOpen again before you type their numbers: {listed(where, 4)}\nHow each part is done, with pictures: {how}"
         left = [text for text, made in read_items(self.items).get(LEFTOVERS, {"items": []})["items"] if not made]
         if left:
             return f"Next, step 11: settle the leftovers in {self.items}, first {listed(left)}"
@@ -243,7 +271,7 @@ class Steps:
                 f'Step 6, curves of the face: none is traced in {" and ".join(untraced)}. '
                 f'Type them into {curves} as "Draw the curves of the face" in {BUNDLED / "outline.md"} shows. Run: {run}'
             )
-        return reasons
+        return reasons + self.before_sheets("Step 7", 7)
 
     def before_hair(self):
         checks = self.notes("head")
@@ -261,6 +289,9 @@ class Steps:
                 f"and behind user what the user said to {last['picture']}, or `shown, no answer yet`. Still empty: {listed(bare)}"
             ]
         return []
+
+    def before_parts(self):
+        return self.before_hair() or self.before_sheets("Steps 8 to 10", 8, 9, 10)
 
     def before_handover(self, model=None):
         last = (self.notes("look") or [None])[-1]
@@ -319,10 +350,12 @@ class Steps:
         items = [item for own in self.seen().values() for item in own["items"] if not repeats(item[0])]
         left = [made for _, made in sections.get(LEFTOVERS, {"items": []})["items"]]
         total = len(self.study["close_ups"])
+        wanted = len(sheets(7, 8, 9, 10, must=True))
         lines = [
             f"Step 3   items      {total - len(bare) - len(unread)} of {total} close-ups listed, {len(items)} items",
             f"Step 4   rows       {', '.join(f'{name} {share:.0%}' for name, share in self.rows_read().items())}",
             f"Step 6   curves     {', '.join(f'{name} {count}' for name, count in self.curves_traced().items())}",
+            f"Step 7   sheets     {wanted - len(self.unopened(7, 8, 9, 10))} of {wanted} opened",
             f"Step 7   bald head  {'not checked' if not self.notes('head') else 'answers missing in items.md' if self.before_hair() else 'checked beside the human head'}",
             f"Step 8   parts      {sum(bool(made) for _, made in items)} of {len(items)} items built",
             f"Step 11  leftovers  {sum(not made for made in left)} open of {len(left)}",
