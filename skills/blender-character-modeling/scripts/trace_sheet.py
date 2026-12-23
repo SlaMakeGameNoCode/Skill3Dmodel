@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drawn_curves import draw_over, read_rough
 from measure_sheet import grid_lines
 from sheet_view import open_study, save_picture
+from steps import Steps
 from study_sheet import paint, step_for
 
 ON_LINE = 0.7
@@ -80,7 +81,9 @@ def main():
             "views": result,
         }, fp, indent=1, ensure_ascii=False, allow_nan=False)
         fp.write("\n")
+    Steps(args.study).note(curves={view.name: list(result[view.name]["curves"]) for view in views})
     print(f"Open every picture in {args.out} and compare each curve with the line under it")
+    print(Steps(args.study).next_step())
 
 
 if __name__ == "__main__":

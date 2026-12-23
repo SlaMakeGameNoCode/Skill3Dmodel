@@ -15,12 +15,13 @@ f = Figure({
     "Skin": {"color": "#f6d7bd"}, "White": {"color": "#f4f4f6"}, "Iris": {"color": "#3b7fb0"}, "Pupil": {"color": "#152433"},
     "Lash": {"color": "#26202a"}, "Brow": {"color": "#5a3a2c"}, "Lips": {"color": "#a4504a"}, "Hair": {"color": "#7a4a32"},
     "Dress": {"color": "#b8374a"}, "Belt": {"color": "#e0b44c"}, "Button": {"color": "#f0e6c8"}, "Shoe": {"color": "#35363f"}, "Earring": {"color": "#4fb3a4"},
-})
+}, d)
 
 MASS = [
     [0.740, 0.070, -0.060, 0.100], [0.800, 0.096, -0.100, 0.130], [0.860, 0.110, -0.122, 0.150], [0.920, 0.108, -0.122, 0.145],
     [0.960, 0.088, -0.100, 0.118], [0.985, 0.054, -0.058, 0.076], [0.997, 0.024, -0.016, 0.038], [1.000, 0.004, 0.006, 0.014],
 ]
+CHEEK = {"chin": [28, 48, 66, 83, 94], "mouth": [27, 53, 74, 89, 98], "nose": [33, 61, 82, 95, 99], "eye": [32, 56, 78, 92, 99], "brow": [29, 53, 74, 91, 98]}
 wide, deep = [[z, -x, x] for z, x, _, _ in MASS], [[z, a, b] for z, _, a, b in MASS]
 volume = host(loft(wide, deep, end="crown", rings=24, around=40))
 
@@ -29,7 +30,7 @@ face = fitted(Face({
     "jaw": d.line(F, "Jaw"), "neck": d.line(F, "Neck"), "eye": d.line(F, "Eye"), "eye_side": d.line(S, "Eye"),
     "brow": d.line(F, "Brow"), "brow_side": d.line(S, "Brow"), "mouth": d.line(F, "Mouth"), "mouth_side": d.line(S, "Mouth"),
     "ear": d.line(S, "Ear"), "ear_front": d.line(F, "Ear"),
-}, volume, gap=0.01))
+}, volume, gap=0.01, cheek=CHEEK))
 print(face.report())
 f.add("Head", head(face), "Skin")
 skin = host(dense_head(face))
@@ -66,4 +67,5 @@ f.add("Shoe", ball([0.05, -0.014, 0.026], [0.028, 0.05, 0.026]), "Shoe", mirror=
 
 f.add("Button", plate(host(dress), disc([0.0, 0.575], 0.013, 48), F, thickness=0.003, corners=None), "Button")
 f.add("Earring", ball([0.103, 0.036, 0.776], 0.009, 4), "Earring", mirror=True)
+f.add("Earring hook", ball([0.0986, 0.0334, 0.7868], 0.004, 4), "Earring", mirror=True)
 f.save(out)

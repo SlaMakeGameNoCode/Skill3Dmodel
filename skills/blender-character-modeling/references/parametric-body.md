@@ -1,6 +1,6 @@
 # Parametric body
 
-`scripts/parametric_body.py` turns measured lengths into a clean quad adult body with 64 joint centers, using Google's GNM Body 4.0. Use the whole body as a blockout or as a proxy under clothing, or keep single parts such as hands and feet. Its face is a realistic adult, so drop the head for a stylized design and model the head, hair and costume on their own. The skin has 31,430 quads, which suits HIGH. Retopologize it for LOW.
+`scripts/parametric_body.py` turns measured lengths into a clean quad adult body with 64 joint centers, using Google's GNM Body 4.0. Use the whole body as a blockout or as a proxy under clothing, or keep single parts such as hands and feet. Its face is a realistic adult, so model a stylized head, the hair and the costume on their own. Its head stays in use as a ruler: `human-head.npz` holds it, and [`head_check.py`](tools.md#set-the-bald-head-beside-a-human-one) sets every bald head beside it. The skin has 31,430 quads, which suits HIGH. Retopologize it for LOW.
 
 ## Generate
 
@@ -73,4 +73,4 @@ Bones written by `--rig` use another axis. Elbows, knees and fingers bend on **l
 
 The body is ready when `flipped_quads` is 0 for every object and the joints, landmark heights and widths match the reference in the matched camera. State in the handoff which lengths were measured and which came from the model.
 
-The weights and code are Apache 2.0. A delivered asset that still contains this mesh carries the `notice` line from `Parametric body.json` and the [license text](parametric-body/GNM-LICENSE.txt).
+The weights and code are Apache 2.0. The bundled human head comes from the same model, and a head measured against it contains nothing of it. A delivered asset that still contains this mesh carries the `notice` line from `Parametric body.json` and the [license text](parametric-body/GNM-LICENSE.txt).

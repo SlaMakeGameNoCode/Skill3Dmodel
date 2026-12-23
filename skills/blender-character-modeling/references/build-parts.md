@@ -10,7 +10,7 @@ sys.path.insert(0, SKILL + "/scripts")
 from shape_kit import Drawing, Figure, ball, band, cloth, host, loft, plate, strip, tube
 
 d = Drawing("face-01/curves.json")
-f = Figure({"Skin": {"color": "#f6d7bd"}, "Dress": {"color": "#b8374a"}, "Trim": {"color": "#e0b44c"}})
+f = Figure({"Skin": {"color": "#f6d7bd"}, "Dress": {"color": "#b8374a"}, "Trim": {"color": "#e0b44c"}}, d)
 
 dress = f.add("Dress", tube([
     [0.28, 0.130, -0.110, 0.112], [0.40, 0.098, -0.082, 0.090], [0.50, 0.066, -0.050, 0.058], [0.63, 0.080, -0.048, 0.080],
@@ -20,12 +20,13 @@ f.save("build-01.blend")
 ```
 
 ```bash
-run character -- build-01.blend
-blender --background build-01.blend --python "$SKILL/scripts/overlay.py" -- \
-  --study study --close front,-0.14,0.14,0.68,1.01 --close 45,-0.15,0.15,0.68,1.01 --out look-01
-blender --background build-01.blend --python "$SKILL/scripts/blender_review.py" -- \
-  --exclude-modifier '^(Outline|Subdivision)$' --edge-flow --soundness --clay --wire --size 1024 --out mesh-01
+blender --background --factory-startup --python-exit-code 1 --python "$PWD/character.py" -- "$PWD/build-01.blend"
+on() { blender --background --disable-autoexec "$PWD/$1" --python-exit-code 1 --python "$SKILL/scripts/$2.py" -- "${@:3}"; }
+on build-01.blend overlay --study "$PWD/study" --close front,-0.14,0.14,0.68,1.01 --close 45,-0.15,0.15,0.68,1.01 --out "$PWD/look-01"
+on build-01.blend blender_review --exclude-modifier '^(Outline|Subdivision)$' --edge-flow --soundness --clay --wire --size 1024 --out "$PWD/mesh-01"
 ```
+
+`Figure` takes the curves of the face as its second argument and finds the study through them. `Not yet` means that a step of [Read the picture](outline.md) is open. The message names it.
 
 The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a whole figure. [cheongsam.py](cheongsam/cheongsam.py) is a dressed character of 98 meshes in about 220 lines, with plaits, ribbons, trousers cut along a line, bracelets and platform shoes. It stops at the whole figure, before closures, folds and painted colors. Take its way of writing, not its numbers. Put each group of parts in its own function, and number every build.
 
@@ -37,13 +38,14 @@ The [doll](doll/doll.py) is a complete script of this kind, about 70 lines for a
 2. Build, then open the overlay in every view that shows the part and one turned close-up.
 3. Where the line leaves the model, change that number by the gap you see. Do this once or twice.
 4. Open its wireframe. Bad quads are red. Say in words what the loops follow at each opening, joint, border and tip, and compare with the [loop table](sculpt-and-deformation.md#close-and-join-a-quad-cage). Repair it once.
-5. Write what is left on the leftover list with the part and the place, and start the next part.
+5. End the line of the item in `items.md` with the objects that carry it, such as `-> Belt, Belt loop`. An item painted into a texture ends with `-> texture`, one you leave out with `-> left out:` and the reason.
+6. Write what is left under `## Leftovers` in `items.md` with the part and the place, and start the next part.
 
-Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. Once the rows of every part are read, you can also type them all before the first build and take the leftover list from the first overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the overlay and the wireframe after the bald head, after the hair and for the whole figure, and keep building while they look.
+Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. With the rows of every part read and the head standing, you can also type all other parts before the next build and take the leftovers from its overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the head check, then the overlay and the wireframe after the hair and for the whole figure, and keep building while they look.
 
 ## The leftover list
 
-Once the whole figure stands, settle the list in one pass over all parts: first what changes the silhouette, then the face, then gaps and layers that poke through, then red quads. Change every number you can see to be wrong, build once, look once. A second pass covers what the first one uncovered. The [final audit](tools.md#audit-edge-flow) then has to pass on the saved file.
+Once the whole figure stands, settle the list in one pass over all parts: first what changes the silhouette, then the face, then gaps and layers that poke through, then red quads. Change every number you can see to be wrong, build once, look once. A second pass covers what the first one uncovered. End each settled line with `-> ` and what you did. Then paint the [colors](#colors-and-folds), [set every part beside the sheet](#set-every-part-beside-the-sheet) and [hand over the model](tools.md#hand-over-the-model).
 
 ## Pick the function
 
@@ -70,17 +72,54 @@ Once the whole figure stands, settle the list in one pass over all parts: first 
 ## Bald head
 
 ```python
+CHEEK = {"chin": [25, 44, 61, 77, 91], "mouth": [28, 52, 70, 84, 95], "nose": [34, 57, 81, 95, 98], "eye": [30, 54, 78, 92, 99], "brow": [27, 51, 74, 91, 98]}
 volume = host(loft(front, side, end="crown", rings=24, around=40))
-face = fitted(Face({"profile": d.line("side", "Profile"), "jaw": d.line("front", "Jaw"), ...}, volume, gap=0.01))
+face = fitted(Face({"profile": d.line("side", "Profile"), "jaw": d.line("front", "Jaw"), ...}, volume, gap=0.01, cheek=CHEEK))
 f.add("Head", head(face), "Skin")
 skin = host(dense_head(face))
 ```
 
 - `Face` takes the curves by [role](outline.md#draw-the-curves-of-the-face) and the hair shell. The skull is human by default and stays `gap` inside the hair. Print `face.report()` and compare with 0.66 for breadth and 0.86 for length. A skull that bulges at the back or towers over the brow makes skin show through the hair later. Stylized eyes often sit lower than human ones, which leaves the skull too short and its breadth above 0.66. Pass `eyes=0.40` to `Face` to put the eye line at 40 percent of the way from chin to crown. The default is 0.45.
-- `look at the eye` in the output means the two views draw it at different depths, which many sheets do. The head keeps the front view and comes as close to the side as it can. Check `axis_x` of both views once, then go on.
+- `look at the eye` or `the mouth` in the output means that the side view draws it at another depth, which many sheets do. The cheek decides. An eye pulled forward to meet the side view fills its socket and leaves the cheek hollow. Check `axis_x` of both views once, then go on.
+- The drawn profile is the middle line only. Nose and lips stand on it as a narrow ridge, so the face beside them stays flat where the side view shows a muzzle. `nose=0.8` narrows a nose that looks heavy from 40 degrees.
 - Stylized eyes are pieces of their own behind the lid opening: white, iris, pupil, glint, each a plate 1 mm in front of the last on a person-sized figure. Let the white reach 4 mm behind the lids.
 - The upper lid line is a solid with thickness, so it still shows from the side. The brow gets its own plate.
-- Look at 45 degrees. The sheet does not show the cheek, and a flat one is seen here first.
+
+### Type the cheek
+
+Front and side views draw the edge of a face and nothing of what lies between. Type that part by hand: five rows, one per height, each with how wide the face already is 5, 15, 30, 50 and 75 percent of the way back from its middle line to the ear. The numbers are percent of its half width at that height, so the table keeps its form when you move a line. A bigger number is a fuller face.
+
+| Row | Height | Human head | Drawn girl, from the [cheongsam](cheongsam/cheongsam.py) |
+| --- | --- | --- | --- |
+| `chin` | Below the mouth, nearly halfway to the chin | 33 52 73 91 96 | 25 44 61 77 91 |
+| `mouth` | The line between the lips | 23 54 79 94 100 | 28 52 70 84 95 |
+| `nose` | The tip of the nose, where the cheek is fullest | 32 68 85 94 99 | 34 57 81 95 98 |
+| `eye` | The middle of the eye | 57 70 81 92 98 | 30 54 78 92 99 |
+| `brow` | The brow | 38 59 74 89 97 | 27 51 74 91 98 |
+
+Start between the two columns, near the right one for a drawn face and near the left one for a realistic one. Then let the pictures of the character decide.
+
+### Set it beside a human head
+
+```bash
+on build-01-head.blend head_check --study "$PWD/study" --out "$PWD/head-01"
+```
+
+`Figure.save` writes `<name>-head.blend` by itself, with the head and what lies on the face, while the check is open. So the character script can hold every part from the start.
+
+`head.png` shows your head at 0, 20, 40, 60 and 90 degrees, a human head at the same angles below it, then every angled picture of the character with the outline of your head in red. Compare each pair of pictures. Write the number printed above the picture and one line for 20, 40 and 60 degrees under `Bald head` in `items.md`, and behind `user:` what the user said to it, or `shown, no answer yet`.
+
+**The human head is the measure of form, not of size.** It is wider and flatter in front than a drawn one. When the face comes out big, shrink it by its outline: the check prints how far it stands outside the drawn lines and how far the cheek stands past the eye socket, and the red line shows the rest. Pull in the line or lower the row at that height, and keep the cheek past the socket.
+
+| From 20 to 60 degrees you see | Change |
+| --- | --- |
+| The outline runs straight from the eye to the chin, a triangle | Raise 15 and 30 in `nose` |
+| A hollow under the cheekbone, or a ridge along the jaw | Raise 15, 30 and 50 in `mouth` and `chin` until every column changes evenly from row to row |
+| Swollen round the mouth, heavy jowls | Lower 15 and 30 in `mouth` and `chin` |
+| Flat as a mask between the eyes and the cheekbones | Lower 5 and 15 in `nose` and `eye` |
+| The red outline stands outside the drawn cheek | Lower 30 and 50 at that height, or pull in `Jaw` |
+
+One or two rounds are enough. A later nudge under a fortieth of the way from chin to eye keeps the check. A bigger one asks for it again. Your lines stay in `items.md` then: copy the new number and correct what no longer holds.
 
 ## Hair
 
@@ -116,6 +155,28 @@ Set each one on the part that carries it. Thin flat pieces such as a guard or a 
 - Project folds and soft shading from the reference onto the cloth and skin with [`project_colors.py`](tools.md#project-the-reference-colors). Trim, metal and eyes keep their own materials, because small shapes blur when projected.
 - Project after the loops are final. A changed mesh has new UVs and needs the projection again.
 
+## Set every part beside the sheet
+
+```bash
+on painted-12.blend part_check --study "$PWD/study" --out "$PWD/parts-01"
+```
+
+`part_check.py` photographs the finished figure in the frame of every close-up of the study, so each picture shows the sheet first and the same area of your model below or beside it, under one grid. `angles-1.png` does the same with the angled pictures you were given. In `items.md` it opens one heading `Look <picture>` per picture, with a line for each item listed in that close-up and one for `the rest`.
+
+1. Open every picture and copy the number printed above it. Go down its lines with the two halves before you. Write `same`, that one word alone, or what differs and where: `- Back locks: straight spikes, the sheet has four wide locks that curl inward at z 1.40`. Under `the rest` goes what no line names: a gap, a dent, a stain, a part that is missing.
+2. Change every number behind an open difference, build once, color it and run the tool again with a new `--out`. A picture that did not change keeps its number and its lines. The others ask for the new number: open them and correct the lines.
+3. After the second look, end what is still off with `-> stays: ` and the reason. The user reads these lines at the handover, so a difference you can correct in one build is corrected.
+
+| Area | Seen too late in earlier runs |
+| --- | --- |
+| Hair from the back and the side | Thin spikes where the sheet has wide locks, a strand from the front that shows behind the ear |
+| Prints, badges, patches | A print cut off by a sleeve or a seam, two patches of one color grown into one |
+| Straps, belts, bags | An end that stops short of its ring, a dent in the cloth behind the bag |
+| Hands and shoes | Fingers spread where they lie together, a missing heel panel, laces that float |
+| Projected cloth | A dark stain where another part covered it on the sheet |
+
+The tool also names every part that hangs free: nothing touches it and nothing close surrounds it, such as a clip that floats off the hair or a leg that ends in the air under a skirt. Seat it on the part that carries it, and carry a limb up into the body. `deliver.py` asks about the same parts again.
+
 ## When it looks wrong
 
 | You see | Do this |
@@ -123,7 +184,7 @@ Set each one on the part that carries it. Thin flat pieces such as a guard or a 
 | Every part is off by the same amount in one direction | Correct the frame in `views.json`, not the parts |
 | One curve leaves the model over a stretch | Move the two sections next to it by the gap |
 | The outline waves between sections | Take a section out, or space them evenly |
-| Fits in front and side, wrong at 45 degrees | Change `power`, or the depth of the widest point |
+| Fits in front and side, wrong at 45 degrees | A face: the [cheek table](#type-the-cheek). Another part: `power`, or the depth of the widest point |
 | A cone or a star of edges at an end | Close it with `start` or `end`, or stop the shape one ring earlier |
 | Skin shows through hair or cloth | Move the outer layer out, or lay the inner one behind it. Leave the skull alone |
 | A flat part shows its back | `flip=True`, or give its points from the other side |

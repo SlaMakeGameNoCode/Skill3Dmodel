@@ -13,6 +13,7 @@ from blender_review import select_objects
 from line_art import draw, enlarged
 from measure_sheet import grid_lines
 from sheet_view import open_study, pixels, save_picture
+from steps import Steps, require
 from study_sheet import step_for
 
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.3, 0.9)
@@ -191,6 +192,7 @@ def parse_args():
     p.add_argument("--study", type=Path, required=True, help="Directory written by study_sheet.py")
     p.add_argument("--curves", type=Path, help="curves.json of trace_sheet.py. Shows your own curves in place of the lines found in the picture")
     p.add_argument("--out", type=Path, required=True, help="New directory")
+    p.add_argument("--finished", action="store_true", help="The model was not built from this study, such as one you were asked to review")
     p.add_argument("--scene", help="Exact scene name, defaults to the active scene")
     p.add_argument("--collection", help="Exact collection name, includes descendants")
     p.add_argument("--include", help="Keep matching object names (regular expression)")
@@ -207,6 +209,8 @@ def parse_args():
 
 def main():
     args = parse_args()
+    if not args.finished:
+        require(args.study)
     views = open_study(args.study)[0]
     names = {view.name for view in views}
     for name, *_ in args.close:
@@ -222,6 +226,8 @@ def main():
         raise ValueError("No visible mesh in the requested scope")
     args.out.mkdir(parents=True)
     print("Open every picture: " + ", ".join(str(args.out / name) for name in show(selected, views, args.out, args.close, curves)))
+    if not args.finished:
+        print(Steps(args.study).next_step())
 
 
 if __name__ == "__main__":

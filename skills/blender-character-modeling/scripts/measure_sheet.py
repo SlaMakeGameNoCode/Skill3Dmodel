@@ -9,6 +9,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from line_art import enlarged
 from sheet_view import add_options, check_options, save_picture, view_of
+from steps import Steps
 
 FONT = {
     "0": (7, 5, 5, 5, 7),
@@ -295,6 +296,10 @@ def main():
         print(f"{line_name} {line[line_name]} {station_name} {line[station_name]:.4f} | {runs}")
     for name, trace in traces.items():
         print(json.dumps({name: trace["table"], "check": trace["check"]}))
+    if args.study and args.rows:
+        steps = Steps(args.study)
+        steps.note(rows=[[stop.start, stop.stop - 1, stop.step] for stop in args.rows], view=args.view)
+        print(steps.next_step())
 
 
 if __name__ == "__main__":

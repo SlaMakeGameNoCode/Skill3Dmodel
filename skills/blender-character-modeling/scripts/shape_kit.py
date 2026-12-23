@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import bpy
@@ -9,7 +10,9 @@ from blender_review import array
 from drawn_curves import Drawing
 from face_lines import Face
 from head_cage import dense_head, fitted, head, scalp
+from head_check import MOVED, base_mesh, moved, on_face
 from section_loft import Cage, add_cap, ball, distance_along, fit_limit, grid_normals, lay_out, loft, mirrored, pack, slab, surface
+from steps import require
 from surface_parts import Heights, Host, band, disc, edge_line, expanded, fill, plate, spots_of, strip, two_views, unit
 from toon_materials import draw_outline, ink, toon
 
@@ -247,9 +250,12 @@ def bring(path, object, seat=None, turn=0.0):
 
 
 class Figure:
-    def __init__(self, looks, pen=("#1c1a22", 0.0012), name="HIGH"):
+    def __init__(self, looks, drawing=None, pen=("#1c1a22", 0.0012), name="HIGH"):
         if not bpy.app.background or bpy.data.filepath:
             raise RuntimeError("Build in a fresh background Blender process")
+        if not isinstance(drawing, Drawing):
+            raise ValueError('Figure(looks, drawing) takes the curves of the face as well: drawing = Drawing("face-01/curves.json"), written by trace_sheet.py')
+        self.steps = require(drawing.path.parent / drawing.study)
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.collection = bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(self.collection)
@@ -266,6 +272,8 @@ class Figure:
         shown = fit_limit(cage) if subdivide else cage
         pairs = ((f"{name}.L", shown), (f"{name}.R", mirrored(shown))) if mirror else ((name, shown),)
         made = [to_object(label, one, self.collection, self.material(look), subdivide, self.pen if outline else None) for label, one in pairs]
+        if cage.marks:
+            made[0]["head"] = json.dumps(cage.marks)
         self.groups.setdefault(look, []).append((cage, made))
         self.objects += made
         return cage
@@ -287,11 +295,42 @@ class Figure:
                 for obj, one in zip(made, (copy, mirrored(copy))):
                     obj.data.uv_layers["UV"].uv.foreach_set("vector", np.concatenate(one.uvs).astype(np.float32).ravel())
 
+    def beyond_the_head(self):
+        bald = next((obj for obj in self.objects if "head" in obj), None)
+        if self.steps is None or bald is None:
+            return [], []
+        points = base_mesh(bald)[0]
+        reasons = self.steps.before_hair()
+        far = 0 if reasons else moved(points, self.steps.notes("head")[-1]["head"])
+        if far > MOVED:
+            reasons = [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye since it was checked, so look at it again"]
+        marks = json.loads(bald["head"])
+        return reasons, [obj for obj in self.objects if obj is not bald and not on_face(base_mesh(obj)[0], marks)]
+
     def save(self, path):
         path = Path(path).resolve()
+        bpy.context.view_layer.update()
+        reasons, later = self.beyond_the_head()
+        if reasons and later:
+            names = sorted({obj.name.removesuffix(".L").removesuffix(".R") for obj in later})
+            path = path.with_name(f"{path.stem}-head.blend")
+            kept = [[(cage, [obj for obj in made if obj not in later]) for cage, made in group] for group in self.groups.values()]
+            self.groups = {look: [(cage, made) for cage, made in group if made] for look, group in zip(self.groups, kept)}
+            self.groups = {look: group for look, group in self.groups.items() if group}
+            self.objects = [obj for obj in self.objects if obj not in later]
+            for obj in later:
+                bpy.data.objects.remove(obj)
         if path.exists():
             raise ValueError(f"{path.name} exists. Save every attempt under its own name")
         self.lay_out_uvs()
-        bpy.context.view_layer.update()
         bpy.ops.wm.save_as_mainfile(filepath=str(path))
         print(f"{path.name}: {len(self.objects)} meshes, {sum(len(obj.data.polygons) for obj in self.objects)} quads")
+        if reasons:
+            run = self.steps.on_model("head_check", "--out", path.parent / f"{path.stem}-check", model=path)
+            note = f"Not yet. The hair and everything after it wait for the bald head, so {path.name} holds the head and what lies on the face. {len(names)} parts are left out, first {', '.join(names[:4])}.\n" if later else ""
+            fresh = "copy the number" in reasons[0] or "Still empty" in reasons[0]
+            print(note + reasons[0].partition(" Run on the file")[0] + ("" if fresh else f"\nCheck this file: {run}"), flush=True)
+            if later:
+                raise SystemExit(1)
+        elif self.steps:
+            print(self.steps.next_step())

@@ -4,6 +4,90 @@ Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. 
 
 For a sheet with front and side views start with [Read the picture](outline.md) and [Sculpt the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py`, `shape_kit.py` and `overlay.py`. The tools below measure, compare and review whatever the model was built with.
 
+## See which steps are done
+
+`steps.py` reads the study folder and `items.md` and prints the state of every step, then the open ones with the command for each. It runs with plain Python 3.
+
+```bash
+python3 "$SKILL/scripts/steps.py" study
+```
+
+```text
+Step 3   items      17 of 17 close-ups listed, 58 items
+Step 4   rows       front 100%, left 98%, back 0%
+Step 6   curves     front 5, left 5, back 0
+Step 7   bald head  checked beside the human head
+Step 8   parts      41 of 58 items built
+Step 11  leftovers  3 open of 9
+Step 13  look       not yet
+Step 13  delivery   not yet
+Next, steps 8 to 10: 17 items in items.md name no object yet, first Bang, Side lock, Collar, Cuff and 13 more.
+Open again before you type their numbers: study/01-head-front.png, study/03-body-front.png
+```
+
+`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
+
+## Set the bald head beside a human one
+
+`head_check.py` opens the file with the bald head, renders it in clay at 0, 20, 40, 60 and 90 degrees above a [human head](parametric-body.md) of the same face height, adds every angled picture from `views.json`, and measures the cheek. [Set it beside a human head](build-parts.md#set-it-beside-a-human-head) tells how to read it.
+
+```bash
+blender --background --factory-startup --disable-autoexec "$PWD/build-01-head.blend" \
+  --python-exit-code 1 --python "$SKILL/scripts/head_check.py" -- \
+  --study "$PWD/study" --out "$PWD/head-01"
+```
+
+| Number | Human head | Passes |
+| --- | --- | --- |
+| How far the cheek stands past the eye socket in the outline from 40 degrees, as a share of chin to eye | 2.5% | 1% to 6% |
+| Hollows and ridges, the sharpest inward bend from the eye down to the chin | 0.4 | Up to 1.5 |
+| How much bigger the face is than the drawn `jaw` and `profile` | | Up to 3% of chin to eye |
+
+- `NOT YET` names the number and the rows of the cheek table to change. When the character is meant to differ, such as a gaunt old man, `--explain "his cheeks are sunken in the concept"` accepts it, and the reason reaches the user.
+- It also names a lash, a brow or a lid whose outer end runs back along the side of the head. Hair hides that fault later.
+- `--head NAME --levels CHIN,MOUTH,NOSE,EYE,BROW` checks a head that `head(face)` did not build.
+
+## Set every part beside the sheet
+
+`part_check.py` opens the colored build, photographs it in the frame of every close-up of the study and writes one picture per close-up, the sheet first and the model below or beside it. [Set every part beside the sheet](build-parts.md#set-every-part-beside-the-sheet) tells how to read them and what to write.
+
+```bash
+blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" \
+  --python-exit-code 1 --python "$SKILL/scripts/part_check.py" -- \
+  --study "$PWD/study" --out "$PWD/parts-01"
+```
+
+- It scores nothing. It opens the lines in `items.md`, and `deliver.py` reads them there.
+- Keep the directory of the last look. The next run compares its pictures with the new ones and asks only about those that changed.
+- The look counts for the file it was taken on. After any change, also of a color, run it on the new build.
+- `--flat` is for a character that keeps flat colors, `--collection NAME` for a file that holds more than the character.
+- A view drawn in perspective is left out. Render the model from the source camera and compare it area by area yourself.
+
+## Hand over the model
+
+`deliver.py` opens the finished build, checks it against the study and copies it to `--save` when every check passes. A failed run saves no model, lists what is open and exits with an error. Its pictures stay in `--out` either way.
+
+```bash
+blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" \
+  --python-exit-code 1 --python "$SKILL/scripts/deliver.py" -- \
+  --study "$PWD/study" --out "$PWD/delivery-01" --save "$PWD/Character.blend"
+```
+
+| Check | Passes when |
+| --- | --- |
+| Items | Every item in `items.md` names objects that are in the file, or ends with `-> texture` or `-> left out: why`. No leftover is open |
+| Parts | [Every line of the look](#set-every-part-beside-the-sheet) says `same` or ends with `-> stays: why`, and the look was taken on this file |
+| Loose parts | Every part comes within a thousandth of the figure's height of the rest, or rings it or lies inside it like a bracelet on an arm. `--explain "Halo=it floats above the head in the sheet"` accepts one that hangs free |
+| Bald head | It was checked, its lines in `items.md` are written, and it moved by less than 2.5% of chin to eye since. `--explain head="..."` is for a character without a human face |
+| Outline | The model overlaps the drawn figure by 94% or more in every view. Between 85% and 94% it needs a reason |
+| Mesh | No face without four sides, no skewed quad, no face through its own shell, no shell inside out |
+| Colors | A material carries a picture of the sheet, made by `project_colors.py`, and every picture is packed |
+
+- `--explain left="the sheet draws the bag on the other hip in this view"` gives the reason for one view, `--explain colors="..."` the reason for flat colors. The reasons end up in the report and the user reads them, so name what differs and why it stays. Correct the model where it can be corrected.
+- Read `outline-<view>/overlay.png` first when a view fails: red is missing, blue is too much. A model that sits off as a whole is moved before any part is changed.
+- The `READY` lines hold the path, the overlap of every view, the triangle counts, what is left to [judge by eye](#audit-edge-flow) and what to tell the user. Quote them, and show the pictures they list.
+- Run it on the build again after any later change. `steps.py` reports a delivered file that changed after it passed.
+
 ## Build an orthographic guide scene
 
 Use `reference_stage.py` for near-orthographic art. Match perspective and pose separately for a posed illustration. Record pixel coordinates from the top left with Y positive downward. Use consistent anatomical or silhouette endpoints for normalization across views.
@@ -59,7 +143,7 @@ blender --background --factory-startup --disable-autoexec --python-exit-code 1 \
 
 ## Compare the outline with a reference view
 
-Run this once in every view when the whole figure stands. While you shape a part, the picture of `overlay.py` is enough.
+[`deliver.py`](#hand-over-the-model) runs this in every view of the study. Run it on its own to look into one view, or for a model that has no study. While you shape a part, the picture of `overlay.py` is enough.
 
 `silhouette_check.py` renders one orthographic side of the model into the pixel grid of the reference and compares the two outlines. It reads the same JSON as the guide scene. When a turnaround sheet holds several figures, write one JSON per figure with its own `axis_x` and isolate the figure with `--crop`.
 
@@ -74,7 +158,7 @@ After `study_sheet.py`, replace `--sheet`, `--image`, `--crop` and `--height` wi
 
 - `--height` is the distance from `ground_y` to `top_y` in Blender units. It is 1 for a model built on the guide scene. The character stands at Z 0 with `axis_x` on the world origin.
 - `--view` names the side the camera looks from: `front`, `back`, `side_pos_x` or `side_neg_x`. A profile with the nose pointing to screen left is `side_pos_x`.
-- The script separates the character from a plain, shaded or transparent background. Bridge horizontal rule lines with `--guide-rows FIRST:LAST`, counting rows from 0 at the top. Drop a label or a neighbor's hand with `--ignore X0 Y0 X1 Y1`. Repeat either option as needed. For a busy background, paint a white-on-black mask at the same size and pass it as `--image` with `--mask`.
+- The script separates the character from a plain, shaded or transparent background and leaves out the soft shadow on the floor. `--keep-shadow` keeps it, for pale shoes without an outline. Give `--gap X Y` for background that the figure closes in, such as between the legs. Bridge horizontal rule lines with `--guide-rows FIRST:LAST`, counting rows from 0 at the top. Drop a label or a neighbor's hand with `--ignore X0 Y0 X1 Y1`. Repeat either option as needed. For a busy background, paint a white-on-black mask at the same size and pass it as `--image` with `--mask`.
 
 Read the output in this order.
 
@@ -154,7 +238,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ## Audit edge flow
 
-A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run it on each part once its shape holds and repair what it shows once. Before UVs and color run it on the whole figure until it passes, and once more on the file you deliver.
+A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run it on each part once its shape holds and repair what it shows once. Before UVs and color run it on the whole figure until it passes. `deliver.py` runs it once more on the file you hand over.
 
 ```bash
 blender --background --factory-startup --disable-autoexec character.blend \
@@ -165,13 +249,14 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 - `--edge-flow` measures the base cage of each object. `skewed_quads` have a corner under 20 or over 160 degrees. `stretched_quads` are longer than 12:1. `crowded_quads` have under a tenth of the object's median area, and `crowded_area_percent` is the surface they cover. `poles` counts vertices inside the surface by edge number, leaving out the regular four. `high_poles` have six or more edges. `examples` lists the worst twelve of each with an index and a world position. Totals carry the prefix `flow_`.
 - `openings` lists each open edge with its point count and the number of closed `rings` around it. An eye or a mouth needs at least 3, an ear or an armhole 2.
+- With `--soundness` the last lines say `MESH PASSES` or `MESH FAILS` with the worst parts, then what is left to judge by eye.
 - `--wire` draws the evaluated edges on the clay views. Together with `--edge-flow` it paints quads that are skewed or stretched red, as long as no modifier changes the face count. Mute the Subdivision modifier by name to see the cage itself. Run the whole character once, then the head, hands and feet alone with `--include`.
 
 ![Two cages of the same head](edge-flow.jpg)
 
 Both heads are all quads and share one silhouette. On the left, rows bunch into a band across the cheek, pass straight through the lips and leave the crown open. On the right, loops close around the eye, lips and ear root, spacing stays even, poles sit on the forehead and cheek, and a grid closes the crown.
 
-A cage passes when all of these hold.
+A cage passes when all of these hold. The script decides the first point, your eye the others.
 
 - `other_faces`, `skewed_quads` and, with `--soundness`, `crossing_pairs` and `inside_out_shells` are 0.
 - Every `high_poles` example sits at a notch in an open or folded edge, or where another part always covers it.

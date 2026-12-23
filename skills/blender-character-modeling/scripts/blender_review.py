@@ -21,6 +21,17 @@ VIEWS = {
     "back_three_quarter": (-1, 1, 0),
     "top": (0, 0, 1),
 }
+FAULTS = {
+    ("edge_flow", "other_faces"): "faces without four sides",
+    ("edge_flow", "skewed_quads"): "skewed quads",
+    ("soundness", "crossing_pairs"): "pairs of faces that cut through each other",
+    ("soundness", "inside_out_shells"): "shells inside out",
+}
+JUDGED = {
+    ("edge_flow", "high_poles"): "vertices with six or more edges",
+    ("edge_flow", "stretched_quads"): "quads longer than 12:1",
+    ("edge_flow", "crowded_quads"): "crowded quads",
+}
 
 
 def parse_args():
@@ -246,6 +257,27 @@ def framing(bounds, path):
     }
 
 
+def tally(rows, wanted, most=5):
+    found = []
+    for (group, key), label in wanted.items():
+        parts = sorted(((row[group][key], row["name"]) for row in rows if row.get(group, {}).get(key)), reverse=True)
+        if parts:
+            named = ", ".join(f"{name} {count}" for count, name in parts[:most]) + (f" and {len(parts) - most} more parts" if len(parts) > most else "")
+            found.append(f"{sum(count for count, _ in parts)} {label} ({named})")
+    return found
+
+
+def verdict(rows):
+    faults, judged = tally(rows, FAULTS), tally(rows, JUDGED)
+    missing = [option for option, group in (("--edge-flow", "edge_flow"), ("--soundness", "soundness")) if group not in rows[0]]
+    bare = [f'{row["name"]} {rim["world"]}' for row in rows for rim in row.get("edge_flow", {}).get("openings", ()) if rim["rings"] < 2]
+    if bare:
+        judged.append(f"openings with fewer than two rings round them ({', '.join(bare[:5])})")
+    state = "FAILS" if faults else "IS HALF MEASURED" if missing else "PASSES"
+    lines = [f"MESH {state}" + (": " + ", ".join(faults) if faults else f": add {' and '.join(missing)}" if missing else "")]
+    return not faults and not missing, lines + ([f"Judge by eye in the wireframe: {'; '.join(judged)}"] if judged else [])
+
+
 def poor_quads(obj, evaluated, edge_flow):
     if len(obj.data.polygons) != len(evaluated.data.polygons):
         return np.zeros(0, dtype=int)
@@ -456,6 +488,8 @@ def main():
         json.dump(report, fp, indent=2, allow_nan=False, ensure_ascii=False)
         fp.write("\n")
     print(json.dumps(totals))
+    if args.edge_flow or args.soundness:
+        print("\n".join(verdict(rows)[1]))
 
 
 if __name__ == "__main__":

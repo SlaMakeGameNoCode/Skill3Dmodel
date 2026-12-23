@@ -1,15 +1,16 @@
 # Read the picture and outline every item
 
-Phases 1 and 2 of the [skill](../SKILL.md) for a character drawn from the front and from the side without perspective. At the end you hold four things: a list of items, the lines of every item over the original picture, the numbers of every shape, and the curves of the face.
+Phases 1 and 2 of the [skill](../SKILL.md) for a character drawn from the front and from the side without perspective. At the end you hold four things: a list of items, the lines of every item over the original picture, the numbers of every shape, and the curves of the face. The tools that build and compare open once all four exist.
 
 ```bash
 run() { blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python "$SKILL/scripts/$1.py" -- "${@:2}"; }
-run study_sheet --views views.json --height 1.6 --out study
-run measure_sheet --study study --view front --rows 180:300:4 --split 0.12 --out rows-head
-run trace_sheet --study study --curves face.json --out face-01
+run study_sheet --views "$PWD/views.json" --height 1.6 --out "$PWD/study"
+run measure_sheet --study "$PWD/study" --view front --rows 180:300:4 --split 0.12 --out "$PWD/rows-head"
+run trace_sheet --study "$PWD/study" --curves "$PWD/face.json" --out "$PWD/face-01"
+python3 "$SKILL/scripts/steps.py" study
 ```
 
-`SKILL` is the skill's directory. Each command takes seconds and writes a new directory, so number the attempts. The [doll](doll/) holds a finished `views.json` and `curves.json` to copy from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need.
+`SKILL` is the skill's directory. Each command takes seconds and writes a new directory, so number the attempts. Give Blender absolute paths and work outside `/tmp`: a sandboxed Blender, such as the Flatpak, starts in its own folder and has a `/tmp` of its own. The last command prints which steps are done and the exact command for the next one, and so does the end of every tool. The [doll](doll/) holds a finished `views.json` and `curves.json` to copy from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need. Its [items.md](doll/items.md) is a finished list.
 
 **Coordinates.** Positions are `[across, z]` in Blender units. Across is X in a front or back view and Y in a side view. The character faces negative Y, its left side lies at positive X and the ground at Z 0. A number read here goes into the character script as it is.
 
@@ -21,7 +22,9 @@ run trace_sheet --study study --curves face.json --out face-01
 [
   {"name": "front", "view": "front", "image": "sheet.png", "crop": [0, 40, 726, 1056],
    "sheet": {"axis_x": 361, "top_y": 153, "ground_y": 1044,
-             "landmarks": {"Chin": [361, 291], "Cuff": [120, 342], "Hem": [361, 664]}}}
+             "landmarks": {"Chin": [361, 291], "Cuff": [120, 342], "Hem": [361, 664]}}},
+  {"name": "concept", "view": "other", "image": "concept.png", "crop": [1215, 5, 1510, 260],
+   "turn": 20, "eye": [1341, 146], "chin": [1372, 225]}
 ]
 ```
 
@@ -32,23 +35,37 @@ run trace_sheet --study study --curves face.json --out face-01
 | `crop` | Pixels `[x0, y0, x1, y1]` that hold this figure |
 | `ignore` | Boxes to leave out, such as a label or a neighbor's hand |
 | `solid` | Boxes inside the figure that share the background color, such as a white shirt |
+| `gaps` | Pixels `[x, y]` of background that the figure closes in, such as between the legs, inside a handle or under a bent arm |
+| `shadow` | The soft shadow on the floor is left out by itself. False keeps it, for pale shoes drawn without an outline |
 | `guide_rows` | Rows `[first, last]` of a rule line printed across the figure |
 | `tolerance`, `mask` | Color distance from the background, 0.07 by default, or a white-on-black mask for a busy one |
 | `check_only` | True for a view that repeats another direction, such as the back |
+| `perspective` | True for a posed or perspective picture, whose outline no orthographic view can match |
+
+**Every other picture you were given** goes in as `"view": "other"`: the concept, a pose, a face at an angle, one entry per figure or face with its own `crop`. The study enlarges it for the list. A face at an angle also takes `turn`, the degrees round the character from 0 to 360: 45 shows its front left with the nose pointing to screen left, 315 its front right. With `eye`, the pixel between the two eyes, and `chin`, the pixel at the tip of the chin, the outline of your head is later drawn over that picture, tilted as it is drawn. When the sheet is the only picture, say so with `--only-sheet`.
 
 Read `axis_x` from three features on the midline, such as nose tip, chin and collar point. In a side view take the ankle. Give the front and side at least three shared landmarks, one of them named `Chin`.
 
-`study_sheet.py` stops when the views disagree on a landmark, the top of the figure or the center line, and prints the correction, because every later number inherits this frame. The red line in each `outline-<view>.png` has to run round the whole figure and follow the gaps between arms, body and legs. Where it cuts through the figure, add `solid`. Where it includes a label, add `ignore`.
+`study_sheet.py` stops when the views disagree on a landmark, the top of the figure or the center line, and prints the correction, because every later number inherits this frame. It also stops at an area that the figure closes in and that has the color of the background, because a gap and a white shirt look the same to it. Look at the sheet there, then add the pixel to `gaps` or a box to `solid`. The red line in each `outline-<view>.png` has to run round the whole figure and follow the gaps between arms, body and legs. Where it cuts through the figure, such as a pale shoe with a broken outline, add `solid`. Where it includes a label, add `ignore`.
 
 ## Look and list
 
-Open every close-up the study wrote, in this order: head from the front, face, head from the side and back, torso, hips, legs, shoes, hands, then the back. Cut your own where 4 to 7 times is not enough, for example an eye at 20 times.
+The study writes `items.md` beside `views.json`, with one heading per close-up. Open every close-up, in this order: head from the front, face, head from the side and back, torso, hips, legs, shoes, hands, then the back. Cut your own where 4 to 7 times is not enough, for example an eye at 20 times.
 
-For each item write one line: its name, what it is attached to, what covers it, what lies under it. Look for second layers, linings, folds, seams, trim, laces, buckles, chains, soles and the inside of collars. The list is complete when nothing in the close-ups is missing from it.
+Under each heading copy the number printed above the picture, then write one line per item: its name, what it is attached to, what covers it, what lies under it. Look for second layers, linings, folds, seams, trim, laces, buckles, chains, soles and the inside of collars. The list is complete when nothing in the close-ups is missing from it.
+
+```markdown
+## 03-body-front+left.png
+number: 141
+- Belt: around the waist, over the dress, observed
+- Belt loop: on the dress, under the belt, observed on the left, inferred on the right
+```
+
+Name each item as you will want to compare it: at the end every line comes back beside a picture of that part on your model. An item seen again under another heading needs no second line. A picture that only repeats items takes `- nothing new`. The list stays when you study the sheet again, and only new close-ups are added to it.
 
 ## Read the rows as text
 
-This step makes the first build land close. `measure_sheet.py` prints where each row changes color, for example hair, skin, hair, with both edges and the color of every run.
+This step makes the first build land close, and `Figure` opens once the rows cover the height of the figure in front and from the side. `measure_sheet.py` prints where each row changes color, for example hair, skin, hair, with both edges and the color of every run.
 
 | Area | Use |
 | --- | --- |

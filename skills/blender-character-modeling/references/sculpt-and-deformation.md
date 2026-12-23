@@ -18,7 +18,7 @@ Keep a low-resolution, editable blockout while camera and proportion judgments a
 
 ## Face and hair
 
-1. Block the cranium, orbital rims, zygomatic planes, maxilla, mandible and chin. Trace the profile through brow, nasal bridge, nose tip, lips and chin. Inspect horizontal sections through the eyes, cheeks and jaw. Review the mandibular angle against the ear base and neck insertion.
+1. Block the cranium, orbital rims, zygomatic planes, maxilla, mandible and chin. Trace the profile through brow, nasal bridge, nose tip, lips and chin. Turn the head 20, 40 and 60 degrees [beside a human one](build-parts.md#set-it-beside-a-human-head): the outline dips at the eye socket, swells at the cheekbone and narrows below the mouth. Review the mandibular angle against the ear base and neck insertion.
 2. Rough in the hair envelope early so facial proportions can be judged in context. Check the bare skull independently before locking the fringe. Break hair into primary masses, secondary locks, then accent strands. Control root direction, cross-section, taper, overlaps, nape thickness and sideburn clearance.
 3. For an oblique eye defect, compare the same side with hair hidden, lashes hidden and ink disabled. Identify whether the problem follows a lock, lid margin, eye surface, UV projection or outline shell. Compare eye corners, brow angle, exposed iris and upper-lid overlap under the bangs. Test the far eye at three-quarter yaw.
 4. If blinking is required, build a curved eyeball or stylized eye patch and conform both lid margins to it. In a fixed-gaze blink the lids move over the iris. Keep the iris shape stable. Bind lashes to the lid margin. Check open, half-closed, near-closed, fully closed and a wink in profile and from below. Add in-betweens or corrective shapes when linear interpolation cuts through the eye. Test gaze extremes if supported.
@@ -54,7 +54,7 @@ The two layouts that most often look right in a count and wrong in a picture are
 - **Slit such as a closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
 - **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
 
-The figure is ready to deliver when all of this holds for every part. While parts are still missing, repair each part once and put the rest on the leftover list.
+The figure is ready to deliver when all of this holds for every part. [`deliver.py`](tools.md#hand-over-the-model) checks points 1 and 3, the others need your eye. While parts are still missing, repair each part once and put the rest on the leftover list.
 
 1. Every face has four sides, no corner is under 20 or over 160 degrees and no quad is longer than 12:1, apart from thin strips you named. The [edge flow audit](tools.md#audit-edge-flow) measures this.
 2. Poles inside the surface have 3 or 5 edges and stay clear of lid lines, lips and folds.

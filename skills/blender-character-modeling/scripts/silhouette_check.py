@@ -10,6 +10,7 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import select_objects, suppress_modifiers
 from sheet_view import add_options, check_options, pixels, save_picture, spread, view_of
+from steps import require
 
 REACH = 24
 SCALES = (1.0, *(1 + sign * step / 200 for step in range(1, 13) for sign in (-1, 1)))
@@ -20,6 +21,7 @@ def parse_args():
     p = argparse.ArgumentParser(description="Compare the outline of one orthographic view with a reference image.")
     p.add_argument("--out", type=Path, required=True, help="New directory")
     add_options(p)
+    p.add_argument("--finished", action="store_true", help="The model was not built from this --study, such as one you were asked to review")
     p.add_argument("--scene")
     p.add_argument("--collection")
     p.add_argument("--frame", type=int)
@@ -134,18 +136,10 @@ def save_overlay(reference, model, path):
     save_picture(paint, path)
 
 
-def main():
-    args = parse_args()
-    view = view_of(args)
+def compare(objects, view, folder):
     x0, y0 = view.box[:2]
-    scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
-    objects, _ = select_objects(scene, args)
-    if not objects:
-        raise ValueError("No visible mesh in the requested scope")
-    if args.exclude_modifier:
-        suppress_modifiers(objects, args.exclude_modifier)
-    args.out.mkdir(parents=True)
-    model = render_side(objects, view, args.out / "model.png")[..., 3] >= 0.5
+    folder.mkdir(parents=True)
+    model = render_side(objects, view, folder / "model.png")[..., 3] >= 0.5
     reference = view.mask & ~view.ignored
     model &= ~view.ignored
     if not reference.any() or not model.any():
@@ -155,7 +149,7 @@ def main():
     fitted, scale, dx, dy = best_fit(reference, model, (ground_y - y0, axis_x - x0))
     boxes = [extent(m) + np.array([x0, y0, x0, y0]) for m in (reference, model)]
     report = {
-        "view": args.view,
+        "view": view.name,
         "overlap": round(float((reference & model).sum() / (reference | model).sum()), 4),
         "edge_px": {"median": round(float(np.median(gaps)), 2), "p95": round(float(np.percentile(gaps, 95)), 2)},
         "best_fit": {
@@ -175,10 +169,25 @@ def main():
         "pixels_per_unit": round(1 / view.unit, 3),
         "objects": [obj.name for obj in objects],
     }
-    save_overlay(reference, model, args.out / "overlay.png")
-    with (args.out / "report.json").open("x", encoding="utf-8") as fp:
+    save_overlay(reference, model, folder / "overlay.png")
+    with (folder / "report.json").open("x", encoding="utf-8") as fp:
         json.dump(report, fp, indent=2, allow_nan=False, ensure_ascii=False)
         fp.write("\n")
+    return report
+
+
+def main():
+    args = parse_args()
+    if args.study and not args.finished:
+        require(args.study)
+    view = view_of(args)
+    scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
+    objects, _ = select_objects(scene, args)
+    if not objects:
+        raise ValueError("No visible mesh in the requested scope")
+    if args.exclude_modifier:
+        suppress_modifiers(objects, args.exclude_modifier)
+    report = compare(objects, view, args.out)
     print(json.dumps({k: report[k] for k in ("view", "overlap", "edge_px", "best_fit")}))
 
 

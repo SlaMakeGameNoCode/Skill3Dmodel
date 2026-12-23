@@ -157,6 +157,66 @@ def inspect(shapes, around=()):
     return rows
 
 
+def surrounded(own, rest, room):
+    low, high = own.min(axis=0) - room, own.max(axis=0) + room
+    close = [corners[((corners.min(axis=1) < high) & (corners.max(axis=1) > low)).all(axis=1)] for corners in rest]
+    corners = np.concatenate(close)
+    if not len(corners):
+        return False
+    tree = BVHTree.FromPolygons(corners.reshape(-1, 3).tolist(), np.arange(3 * len(corners)).reshape(-1, 3).tolist(), all_triangles=True)
+    ways = sphere(DIRECTIONS * 4)
+    few = [Vector(spot) for spot in own[:: max(1, len(own) // SAMPLES)]]
+    stopped = np.array([any(tree.ray_cast(spot, Vector(way), room)[0] for spot in few) for way in ways])
+    return any(stopped[np.abs(ways @ axis) < 0.3].all() for axis in ways[: len(ways) // 2])
+
+
+def adrift(shapes, reach):
+    points = [found[0] for found in shapes]
+    trees = [BVHTree.FromPolygons(own.tolist(), triangles.tolist(), all_triangles=True) for own, triangles, *_ in shapes]
+    low, high = (np.array([side(own, axis=0) for own in points]) for side in (np.min, np.max))
+    size = [np.linalg.norm(np.cross(own[t[:, 1]] - own[t[:, 0]], own[t[:, 2]] - own[t[:, 0]]), axis=1).sum() for own, t, *_ in shapes]
+    group = np.arange(len(shapes))
+
+    def around(a, b, room):
+        return points[a][((points[a] > low[b] - room) & (points[a] < high[b] + room)).all(axis=1)].tolist()
+
+    def joined(a, b):
+        apart = np.maximum(low[a] - high[b], low[b] - high[a]).max() > reach
+        return not apart and (trees[a].overlap(trees[b]) or any(trees[j].find_nearest(spot, reach)[0] for i, j in ((a, b), (b, a)) for spot in around(i, j, reach)))
+
+    def gap(a, b, room, spots):
+        for spot in spots:
+            distance = trees[b].find_nearest(spot, room)[3]
+            room = min(room, distance) if distance is not None else room
+        return room
+
+    def nearest(own, rest):
+        best = np.inf, own[0], own[0]
+        for a in own:
+            few = points[a][:: max(1, len(points[a]) // SAMPLES)].tolist()
+            for b in rest:
+                if np.linalg.norm(np.maximum(np.maximum(low[a] - high[b], low[b] - high[a]), 0)) < best[0]:
+                    room = gap(a, b, best[0], few)
+                    best = min(best, (gap(a, b, room, around(a, b, room)), a, b))
+        return best
+
+    for a in range(len(shapes)):
+        for b in range(a):
+            if group[a] != group[b] and joined(a, b):
+                group[group == group[b]] = group[a]
+    names = np.unique(group)
+    parts = {name: np.flatnonzero(group == name).tolist() for name in names}
+    body = max(names, key=lambda name: sum(size[i] for i in parts[name]))
+    free = []
+    for name in names[names != body]:
+        rest = np.flatnonzero(group != name).tolist()
+        room = max(4 * nearest(parts[name], rest)[0], 20 * reach)
+        if not surrounded(np.concatenate([points[i] for i in parts[name]]), [points[i][shapes[i][1]] for i in rest], room):
+            free.append(name)
+    held = [i for name in names if name not in free for i in parts[name]]
+    return [(parts[name], own, other, float(distance)) for name in free for distance, own, other in [nearest(parts[name], held)]]
+
+
 def summarize(rows):
     keys = ("crossing_pairs", "crossing_shells", "inside_out_shells", "one_sided_shells")
     return {key: sum(row["soundness"][key] for row in rows) for key in keys}

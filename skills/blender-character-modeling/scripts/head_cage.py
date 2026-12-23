@@ -1,7 +1,7 @@
 import numpy as np
 
 from edge_flow import CORNER_LIMITS, STRETCH_LIMIT, corner_angles
-from section_loft import Cage, add_cap, distance_along, ease, monotone, spline
+from section_loft import Cage, add_cap, bends_of, distance_along, ease, monotone, nearby, slopes_of, spline
 from soundness import crossings
 from surface_parts import unit
 
@@ -58,15 +58,16 @@ class Skull:
         self.end = float(self.v[-2])
         self.u = np.concatenate([-across[3:0:-1], across, 2 - across[-2:-5:-1]])
         self.grid = np.concatenate([grid[:, 3:0:-1] * flip, grid, grid[:, -2:-5:-1] * flip], axis=1)
-        self.basis_u, self.basis_v = np.eye(len(self.u)), np.eye(len(self.v))
+        self.basis_u = np.eye(len(self.u))
+        self.bend_u, self.slope_v = bends_of(self.u, self.basis_u), slopes_of(self.v)
         self.ridge = None
         self.bumps = []
 
     def bare(self, q):
         q = np.asarray(q, float)
         flat = q.reshape(-1, 2)
-        a = spline(self.u, self.basis_u, flat[:, 0])
-        b = spline(self.v, self.basis_v, flat[:, 1])
+        a = spline(self.u, self.basis_u, flat[:, 0], self.bend_u)
+        b = nearby(self.v, self.slope_v, flat[:, 1])
         rows = (b @ self.grid.reshape(len(self.v), -1)).reshape(len(flat), -1, 3)
         return (rows * a[:, :, None]).sum(axis=1).reshape(*q.shape[:-1], 3)
 
@@ -86,6 +87,11 @@ class Skull:
         p[..., 1] -= push * front
         return p
 
+    def normal(self, q, h=1e-4):
+        q = np.asarray(q, float)
+        way = unit(np.cross(self(q + [h, 0]) - self(q - [h, 0]), self(q + [0, h]) - self(q - [0, h])))
+        return way * np.sign((way * (self(q) - self.bare([0.5, 0.5]) * [0, 1, 1])).sum())
+
     def lean(self):
         u = np.linspace(0, 1, 60)
         a, b = (self.bare(np.stack([u, np.full_like(u, v)], axis=1)) for v in (self.end, self.end - 0.005))
@@ -103,6 +109,9 @@ class Skull:
             keep = seen[:, 1] < seen[:, 1].min() + 0.6 * np.ptp(seen[:, 1])
             q, seen = q[keep], seen[keep]
         found = q[np.argmin(((seen[None][:, :, axes] - spots[:, None]) ** 2).sum(axis=2), axis=1)]
+        return self.approach(found, spots, axes, surface)
+
+    def approach(self, found, spots, axes, surface):
         for _ in range(20):
             miss = surface(found)[:, axes] - spots
             if np.abs(miss).max() < 1e-7:
@@ -119,7 +128,7 @@ class Skull:
     def beside(self, q, away):
         q = np.asarray(q, float)
         goal = self(q)
-        ring = np.roll(goal, -1, axis=0) - np.roll(goal, 1, axis=0)
+        ring = unit(np.roll(goal, -1, axis=0) - goal) + unit(goal - np.roll(goal, 1, axis=0))
         h = 1e-4
         for turn in range(5):
             here = self(q)
@@ -138,15 +147,16 @@ class Skull:
     def slide(self, q, rail=()):
         rail = set(rail)
 
+        h = 1e-4
+        start, across, along = (self(q + np.array(move)) for move in ([0, 0], [h, 0], [0, h]))
+        slopes = np.stack([across - start, along - start], axis=2) / h
+        slopes[list(rail), :, 1] = 0
+        turned = np.linalg.pinv(slopes)
+
         def onto(number, spots):
             if number >= len(q):
                 return spots
-            h = 1e-4
-            here, across, along = self(q[number] + np.array([[0, 0], [h, 0], [0, h]]))
-            slope = np.stack([across - here, along - here], axis=1) / h
-            if number in rail:
-                slope[:, 1] = 0
-            step = np.linalg.lstsq(slope, (spots - here).T, rcond=None)[0].T
+            step = (spots - start[number]) @ turned[number].T
             return self(q[number] + np.clip(step, -0.05, 0.05))
 
         return onto
@@ -173,6 +183,8 @@ class Skull:
         s = distance_along(np.column_stack([np.cumsum((1 / width + 0.55 * bend) * np.gradient(run))]))
         rows = np.interp(np.linspace(0, s[-1], count + 1), s, t)
         tip = t[np.argmin(p[:, 0])]
+        if not rows[1] / 2 + low / 2 < tip < rows[-2] / 2 + high / 2:
+            return rows
         nearest = 1 + int(np.argmin(np.abs(rows[1:-1] - tip)))
         shift = np.interp(np.arange(count + 1), [0, nearest, count], [0, tip - rows[nearest], 0])
         return rows + shift
@@ -304,6 +316,32 @@ def lip_ring(half, height, level, count_up, count_side):
     return np.stack([line[:, 0], level(np.minimum(line[:, 0], half)) + line[:, 1]], axis=1)
 
 
+def widened(skull, q, least=52.0):
+    q = np.array(q, float)
+    for _ in range(60):
+        p = skull(q)
+        ways = [unit(np.roll(p, k, axis=0) - p) for k in (-1, 1)]
+        sharp = np.degrees(np.arccos(np.clip((ways[0] * ways[1]).sum(axis=1), -1, 1))) < least
+        if not sharp.any():
+            break
+        q[sharp] += 0.05 * ((np.roll(q, -1, axis=0) + np.roll(q, 1, axis=0)) / 2 - q)[sharp]
+    return q
+
+
+def smiling(skull, q, half, level, drop, room):
+    p = skull(q)
+    across, up = np.abs(p[:, 0]) / half, np.abs(p[:, 2] - level)
+    past = np.maximum(across - 1, 0)
+    lift = np.where(across < 1, across**2, 1.2 - 0.2 * np.exp(-10 * past)) * (1 - smooth(0, 1.6, past))
+    lift = lift * drop * (1 - smooth(0, room, up)) * smooth(0.2, 0.5, -skull.normal(q)[:, 1]) * (p[:, 1] < p[:, 1].min() + 3 * half)
+    moved = np.abs(lift) > 0.0005 * half
+    if not moved.any():
+        return q
+    q = q.copy()
+    q[moved] = skull.approach(q[moved], np.stack([p[moved, 0], p[moved, 2] + lift[moved]], axis=1), [0, 2], skull)
+    return q
+
+
 def match_angles(inner, outer, middle, ring):
     n = len(ring)
     g = np.linspace(-np.pi, np.pi, 2881)
@@ -352,8 +390,10 @@ class Ear:
         order = np.argsort(a)
         self.angles = np.concatenate([a[order] - 2 * np.pi, a[order], a[order] + 2 * np.pi])
         self.radii = np.tile(np.linalg.norm(d, axis=1)[order], 3)
+        self.lifted = None
         if frontal is not None:
             self.follow(np.abs(np.asarray(frontal, float)) * [1, 1])
+        self.clear_skin(skull)
 
     def follow(self, frontal):
         levels = self.line[:, 1].min() + np.linspace(0.04, 0.96, 24) * self.size[1]
@@ -377,8 +417,24 @@ class Ear:
             scale[1:-1] = (scale[:-2] + 2 * scale[1:-1] + scale[2:]) / 4
         self.scale = scale
 
+    def clear_skin(self, skull, room=0.05):
+        a = np.linspace(-np.pi, np.pi, 181)
+        rim = self.middle + np.stack([np.cos(a), np.sin(a)], axis=1) * self.radius(a)[:, None]
+        short = np.maximum(skull.bare(skull.side(rim))[:, 0] + room * self.size[1] - self.plane(rim), 0)[:-1]
+        if not short.any():
+            return
+        short = np.max([np.roll(short, k) for k in range(-6, 7)], axis=0)
+        for _ in range(24):
+            short = (np.roll(short, 1) + 2 * short + np.roll(short, -1)) / 4
+        self.lifted = a, np.append(short, short[0])
+
     def plane(self, spots):
-        return self.near + self.rise * (spots[:, 0] - self.line[:, 0].min()) * np.interp(spots[:, 1], self.levels, self.scale)
+        flat = self.near + self.rise * (spots[:, 0] - self.line[:, 0].min()) * np.interp(spots[:, 1], self.levels, self.scale)
+        if self.lifted is None:
+            return flat
+        away = spots - self.middle
+        a = np.arctan2(away[:, 1], away[:, 0])
+        return flat + np.interp(a, *self.lifted) * np.minimum(np.hypot(*away.T) / self.radius(a), 1.1) ** 2
 
     def radius(self, a):
         return np.interp(np.mod(a + np.pi, 2 * np.pi) - np.pi, self.angles, self.radii)
@@ -434,6 +490,7 @@ class Growth:
     def __init__(self, points, uv, faces):
         self.points, self.uv = points, uv
         self.faces, self.kinds = list(faces), [0] * len(faces)
+        self.lining = {}
 
     def add(self, points, uv):
         ids = np.arange(len(self.points), len(self.points) + len(points))
@@ -469,7 +526,7 @@ def fitted(face, rounds=5, **look):
     for turn in range(rounds + 1):
         skull = skull_of(face, **look)
         off = face.off(lambda spots: skull(skull.front(spots)))
-        tries.append((max((np.abs(gap).max() for gap in off.values()), default=0.0), off, dict(face.miss)))
+        tries.append((max((np.abs(gap).max() for gap in off.values()), default=0.0), off, face.miss))
         if turn < rounds:
             face.correct(off)
     _, off, miss = min(tries, key=lambda found: found[0])
@@ -576,7 +633,12 @@ def close_top(cage, ring, top, lean):
     curve = float(np.clip(lean * half.mean() / height, 1.8, 3.2))
     shell = Cage(cage.points, [], [])
     inner = add_cap(shell, ring, False, (np.array([1.0, 0, 0]), np.array([0, 1.0, 0])))
-    share = np.linalg.norm((shell.points[inner, :2] - middle[:2]) / half, axis=1).clip(0, 1)
+    way, spot = (p[:, :2] - middle[:2] for p in (rim, shell.points[inner]))
+    a = np.arctan2(way[:, 1], way[:, 0])
+    order = np.argsort(a)
+    a = np.concatenate([a[order] - 2 * np.pi, a[order], a[order] + 2 * np.pi])
+    reach = np.interp(np.arctan2(spot[:, 1], spot[:, 0]), a, np.tile(np.linalg.norm(way, axis=1)[order], 3))
+    share = (np.linalg.norm(spot, axis=1) / reach).clip(0, 1)
     shell.points[inner, 2] = rim[:, 2].mean() + height * (1 - share**curve)
     cage.points = shell.points
     start = len(cage.faces)
@@ -593,7 +655,7 @@ def head(face, cells=None, rings=None, **look):
     size = high - low
     half, level = face.mouth_half, face.mouth_level
     drop = face.mouth_corner - level
-    line = lambda x: level + drop * (np.asarray(x) / half) ** 2
+    line = lambda x: np.full(np.shape(x), level)
     below, above = min(0.95 * half, 0.5 * (level - face.chin[1])), min(0.95 * half, 0.4 * (low[1] - level))
     lines = np.array([level - below, level + above, low[1] - 0.45 * size[1], high[1] + 0.5 * size[1]])
     if (np.diff(lines) <= 0).any():
@@ -604,10 +666,13 @@ def head(face, cells=None, rings=None, **look):
         raise ValueError("The mouth sits too close to the chin")
     spans = [(0, chin, "neck"), (chin, v0, "chin"), (v0, v1, "mouth"), (v1, v2, "nose"), (v2, v3, "eye"), (v3, skull.end, "top")]
     v = np.concatenate([[0]] + [np.linspace(a, b, cells[n] + 1)[1:] for a, b, n in spans])
-    first = np.cumsum([cells[n] for _, _, n in spans])[2]
-    v[first : first + cells["nose"] + 1] = skull.along_profile(v1, v2, cells["nose"])
     count = np.cumsum([0] + [cells[n] for _, _, n in spans])
     a0, a1, b0, b1 = count[2], count[3], count[4], count[5]
+    tip = float(skull.height_rows(face.nose_tip[1:], chin)[0])
+    bridge = next((i for i in range(b0, b1) if v[i] - tip > 0.3 * (v[i] - v[i - 1])), b1)
+    v[a1 : b0 + 1] = skull.along_profile(v1, v2, cells["nose"])
+    centre_v = v.copy()
+    centre_v[a1 : bridge + 1] = skull.along_profile(v1, v[bridge], bridge - a1)
     c0, c1 = cells["middle"], cells["middle"] + cells["lids"]
     centre = (low + high) / 2
     near, far, corner = skull.front([[low[0] - 0.24 * size[0], centre[1]], [high[0] + 0.26 * size[0], centre[1]], [high[0], centre[1]]])
@@ -639,7 +704,8 @@ def head(face, cells=None, rings=None, **look):
     def hidden(i, j, inset):
         return any(p + inset <= i < q and r + inset <= j < s for p, q, r, s in holes)
 
-    lid = eye_ring(eye, cells["lids"], cells["eye"])
+    lid = widened(skull, skull.front(eye_ring(eye, cells["lids"], cells["eye"])))
+    room = min(max(0.9 * half, 3.2 * abs(drop)), 0.9 * (low[1] - level))
     slit = lambda wide, tall: lip_ring(half * wide, half * tall, line, cells["mouth"], c0)
 
     def on_face(spots):
@@ -655,16 +721,16 @@ def head(face, cells=None, rings=None, **look):
                 if hidden(i, j, 1):
                     continue
                 middle = j in (0, columns)
-                fixed = i in (0, rows) or (i == count[1] and j < jaw_end) or (j == 0 and a1 <= i <= b0 + 1)
-                ids[i, j] = net.add((u[i, j], v[i]), not middle and (i >= count[1] or j > c1), not fixed)
+                fixed = i in (0, rows) or (i == count[1] and j < jaw_end) or (j == 0 and a1 <= i <= max(b0 + 1, bridge))
+                ids[i, j] = net.add((u[i, j], centre_v[i] if j == 0 else v[i]), not middle and (i >= count[1] or j > c1), not fixed)
         for i in range(rows):
             for j in range(columns):
                 if not hidden(i, j, 0):
                     net.faces.append((int(ids[i, j]), int(ids[i, j + 1]), int(ids[i + 1, j + 1]), int(ids[i + 1, j])))
         border = [ids[i, j] for i, j in block(b0, b1, c0, c1)]
-        lids = net.ring(border, skull.front(lid), rings["eye"], 1.35, True)
+        lids = net.ring(border, lid, rings["eye"], 1.35, True)
         if rings["eye"] > 2:
-            net.pin(lids[-2], skull.beside(skull.front(lid), 0.055 * size[0]))
+            net.pin(lids[-2], skull.beside(lid, 0.055 * size[0]))
         border = [ids[a0, j] for j in range(c0 + 1)] + [ids[i, c0] for i in range(a0 + 1, a1 + 1)]
         border += [ids[a1, j] for j in range(c0 - 1, -1, -1)]
         lips = net.ring(border, on_face(slit(1, 0.04)), rings["mouth"], 1.3, False)
@@ -674,13 +740,13 @@ def head(face, cells=None, rings=None, **look):
         around = skull.bare(np.array([net.q[i] for i in border]))[:, 1:]
         base, rim = match_angles(rounded(root, 1440, True), shape.line, root.mean(axis=0), around)
         roots = net.ring(border, skull.side(base), rings["ear"], 1.0, True)
-        q = net.settle(skull)
+        q = smiling(skull, net.settle(skull), half, level, drop, room)
         points = skull(q)
         points[np.isclose(q[:, 0], 0) | np.isclose(q[:, 0], 1), 0] = 0
         grown = Growth(points, q.copy(), net.faces)
         grow_ear(grown, skull, shape, np.array(roots[-1]), q[roots[-1]], rim, rings, (e1 - e0, f1 - f0))
         before = len(grown.points)
-        tuck_lids(grown, np.array(lids[-1]), size)
+        tuck_lids(grown, np.array(lids[-1]), size, skull.normal(q[lids[-1]]))
         tuck_mouth(grown, np.array(lips[-1]), half, cells["mouth"], c0)
         corner = [i for i in lips[-2] if abs(grown.points[i][0]) > 0.6 * half]
         bare = [i for layer in (*lids[-2:], lips[-1], corner) for i in layer] + list(range(before, len(grown.points)))
@@ -692,14 +758,17 @@ def head(face, cells=None, rings=None, **look):
         rims = {"eye": lids[-1], "mouth": lips[-1], "ear": roots[-1]}
         return faults(grown.points, grown.faces), (grown, ids[rows], face.top, skull.lean(), bare, rims, edge)
 
-    best = None
+    best, before = None, None
     ends = [max(f0, int(np.searchsorted(u[count[1]], skull.side_at))), *range(f0, max(f0 - 4, c0), -1)]
     for jaw_end in dict.fromkeys(ends):
         found = laid(jaw_end)
         best = found if best is None or found[0] < best[0] else best
-        if not best[0]:
+        if not best[0] or found[0] == before:
             break
-    return finish(*best[1])
+        before = found[0]
+    cage = finish(*best[1])
+    cage.marks = face.marks()
+    return cage
 
 
 def grow_ear(grown, skull, shape, ring, q, rim, rings, shape_cells):
@@ -737,13 +806,13 @@ def grow_ear(grown, skull, shape, ring, q, rim, rings, shape_cells):
     grown.kinds += [0] * len(faces)
 
 
-def tuck_lids(grown, ring, size):
+def tuck_lids(grown, ring, size, outward):
     rim, uv = grown.points[ring], grown.uv[ring]
     centre, middle = rim.mean(axis=0), uv.mean(axis=0)
-    last = ring
+    last, way = ring, unit([0, 1, 0] - outward)
     for back, close, s in ((0.07, 0.985, 0.95), (0.2, 0.97, 0.9)):
         points = centre + (rim - centre) * [close, 1, close]
-        points[:, 1] = rim[:, 1] + back * size[0]
+        points = points + way * back * size[0]
         row = grown.add(points, middle + (uv - middle) * s)
         grown.join(last, row)
         last = row
@@ -751,16 +820,20 @@ def tuck_lids(grown, ring, size):
 
 def tuck_mouth(grown, ring, half, up, side):
     rim = grown.points[ring]
-    z = np.interp(rim[:, 0], *rim[[0, len(ring) // 2]][:, [0, 2]].T)
+    lower = rim[: len(ring) // 2 + 1]
+    curve = lower[:, 0], (lower[:, 2] + rim[::-1][: len(lower), 2]) / 2
     turn = np.linspace(0, np.pi, len(ring))
     last = ring
     inside = np.array([0.5, 0.02])
+    around = np.stack([np.sin(turn), -np.cos(turn)], axis=1) * 0.012
+    grown.lining = {int(i): inside + spot for i, spot in zip(ring, around)}
     for back, wide, tall, s in ((0.09, 0.97, 0.012, 0.9), (0.3, 0.92, 0.03, 0.7), (0.8, 0.85, 0.4, 0.5), (1.5, 0.6, 0.35, 0.3)):
         even_out = min(1.0, back)
         depth = rim[:, 1] * (1 - even_out) + rim[:, 1].max() * even_out
-        points = np.stack([rim[:, 0] * wide, depth + back * half, z - half * tall * np.cos(turn)], axis=1)
+        x = rim[:, 0] * wide
+        points = np.stack([x, depth + back * half, np.interp(x, *curve) - half * tall * np.cos(turn)], axis=1)
         points[[0, -1], 0] = 0
-        row = grown.add(points, inside + np.stack([np.sin(turn), -np.cos(turn)], axis=1) * 0.012 * s)
+        row = grown.add(points, inside + around * s)
         grown.join(last, row, 1, closed=False)
         last = row
     n = len(last)
@@ -795,17 +868,22 @@ def faults(points, faces, spare=1.0):
     return int(bad.sum()) + len(crossed(points, corners))
 
 
-def relaxed(points, faces, loose, onto, rounds=6):
+def relaxed(points, faces, loose, onto, rounds=6, fair=50.0):
     corners, points = np.array(faces), points.copy()
     edges = np.unique(np.sort(np.concatenate([corners[:, [i, (i + 1) % 4]] for i in range(4)]), axis=1), axis=0)
     count = np.bincount(edges.ravel(), minlength=len(points))[:, None]
+    around = {i: corners[(corners == i).any(axis=1)] for i in loose}
+    bent = lambda i: float(np.abs(corner_angles(points[around[i]])[0] - 90).max())
     for _ in range(rounds):
         total = np.zeros_like(points)
         for a, b in (edges.T, edges.T[::-1]):
             np.add.at(total, a, points[b])
         goal = (points + total / count) / 2
         for i in loose:
+            before, start = bent(i), points[i].copy()
             points[i] = onto(i, goal[i][None])[0]
+            if bent(i) > max(before, fair):
+                points[i] = start
     return points
 
 
@@ -841,14 +919,19 @@ def finish(grown, top_row, top, lean, bare=(), rims=None, firm=()):
     away = corners.mean(axis=1) - [0, corners[..., 1].mean(), corners[..., 2].mean()]
     turned = (normal * away).sum(axis=1)[outer].sum() < 0
     faces = [f[::-1] if turned else f for f in grown.faces]
-    for f in faces:
+
+    def spread(face, kind):
+        return np.array([grown.lining.get(int(i), grown.uv[i]) if kind else grown.uv[i] for i in face]) * [0.5, 1.0]
+
+    for f, kind in zip(faces, grown.kinds):
         cage.faces.append(tuple(f))
-        cage.uvs.append(grown.uv[list(f)] * [0.5, 1.0])
-    for f in faces:
+        cage.uvs.append(spread(f, kind))
+    for f, kind in zip(faces, grown.kinds):
         g = f[::-1]
         cage.faces.append(tuple(int(twin[i]) for i in g))
-        cage.uvs.append(grown.uv[list(g)] * [0.5, 1.0])
-    cage.islands.append(range(len(cage.faces)))
+        cage.uvs.append(spread(g, kind))
+    kinds = np.array(grown.kinds * 2)
+    cage.islands += [np.flatnonzero(kinds == kind).tolist() for kind in np.unique(kinds)]
     row = np.asarray(top_row)
     ring = np.concatenate([row, twin[row[-2:0:-1]]])
     order = ring if spin(cage.points[ring]) > 0 else ring[::-1]

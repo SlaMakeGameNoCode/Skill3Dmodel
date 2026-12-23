@@ -4,8 +4,11 @@ import csv
 import hashlib
 import json
 import os
+import re
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,11 +20,14 @@ FIXTURE = ROOT / "tests" / "blender_fixture.py"
 BODY = ROOT / "tests" / "blender_body.py"
 OUTLINE = ROOT / "tests" / "blender_outline.py"
 BUILD = ROOT / "tests" / "blender_build.py"
+FACES = ROOT / "tests" / "blender_faces.py"
 DOLL = SCRIPTS.parent / "references" / "doll"
 DRESSED = SCRIPTS.parent / "references" / "cheongsam"
 FAULTS = ("flow_other_faces", "flow_high_poles", "flow_skewed_quads", "flow_stretched_quads", "crossing_pairs", "inside_out_shells")
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
 WEIGHTS = os.environ.get("GNM_BODY_WEIGHTS")
+sys.path.insert(0, str(SCRIPTS))
+import steps
 
 
 def blender(script, *args, scene=None, fail=False, limit=240):
@@ -205,11 +211,23 @@ def test_outline(root):
         ("clear", []),
         ("drawn", ["--mask"]),
         ("ruled", ["--guide-rows", "120:123", "--ignore", "165", "265", "200", "300"]),
+        ("shadow", []),
     ):
         exact = compare(name, *options)
         assert exact["overlap"] == 1 and not exact["worst"], name
         assert exact["best_fit"]["shift_px"] == [0, 0] and exact["best_fit"]["scale"] == 1, name
         assert exact["bounds_px"]["reference"] == [60, 40, 150, 240], name
+    assert compare("kept", "--keep-shadow", image="shadow")["overlap"] < 0.95
+    assert compare("handle")["overlap"] < 0.87
+    assert compare("opened", "--gap", "135", "175", image="handle")["overlap"] == round(12600 / 13200, 4)
+    compare("no-gap", "--gap", "90", "175", image="handle", fail=True)
+
+    def studied(name, **options):
+        return blender(SCRIPTS / "study_sheet.py", "--views", root / f"{name}.json", "--height", "2", "--only-sheet", "--out", root / f"study-{name}", **options)
+
+    said = studied("closed", fail=True)
+    assert "front [137, 175], 1400 px" in said and not (root / "study-closed").exists(), said
+    assert "Step 3, items" in studied("opened") and (root / "items.md").is_file()
     assert compare("back", view="back")["overlap"] == 1
     assert compare("wrong-side", view="back", image="plain")["overlap"] < 0.95
     moved = compare("moved")
@@ -287,11 +305,91 @@ def test_build(root):
     tool(root, "bend_check", "unasked", "--high", "High", "--low", "Even", scene=stage, fail=True)
 
 
+def read_rows(root, place):
+    rows = ["--study", place / "study", "--rows", "29:591:5", "--split", "0.12"]
+    together(*(lambda name=name: tool(root, "measure_sheet", f"rows-{name}", *rows, "--view", name) for name in ("front", "side")))
+
+
+def compared(place, answer="shown, no answer yet"):
+    found = steps.Steps(place / "study")
+    number = found.notes("head")[-1]["number"]
+    text = found.items.read_text(encoding="utf-8")
+    assert steps.HEAD_LINES in text, text
+    lines = f"\n## {steps.HEAD}\nnumber: {number}\n- 20: rounder\n- 40: swells at the cheek\n- 60: a narrower chin\n- user: {answer}\n"
+    found.items.write_text(text.replace(steps.HEAD_LINES, lines), encoding="utf-8")
+
+
+def answered(place, **said):
+    found = steps.Steps(place / "study")
+    text = found.items.read_text(encoding="utf-8")
+    for name, area in found.looks().items():
+        start = text.index(f"\n## {steps.LOOK}{name}\n")
+        end = text.find("\n## ", start + 1)
+        own = text[start : end if end > 0 else None]
+        new = re.sub(r"(?m)^number:.*$", f"number: {steps.printed_number(name, [area['from']])}", own)
+        text = text.replace(own, re.sub(r"(?m)^- ([^:\n]+):$", lambda line: f"- {line[1]}: {said.get(line[1], 'same')}", new))
+    found.items.write_text(text, encoding="utf-8")
+
+
+def shifted(root, source, name, *lines):
+    script, target = root / f"{name}.py", root / f"{name}.blend"
+    script.write_text("\n".join(["import bpy", *lines, f"bpy.ops.wm.save_as_mainfile(filepath={str(target)!r}, copy=True)", ""]), encoding="utf-8")
+    blender(script, scene=source)
+    return target
+
+
+def test_angled(root):
+    place = root / "doll"
+    shutil.copytree(DOLL, place)
+    views = json.loads((place / "views.json").read_text(encoding="utf-8"))
+    study = lambda **options: blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--out", place / "study", **options)
+    assert "Which other pictures of this character were you given" in study(fail=True) and not (place / "study").exists()
+    views.append({"name": "pose", "view": "other", "image": "front.png", "crop": [60, 20, 360, 260], "turn": 20, "eye": [210, 130], "chin": [216, 198]})
+    (place / "views.json").write_text(json.dumps(views), encoding="utf-8")
+    said = study()
+    name = next(path.name for path in (place / "study").iterdir() if path.name.endswith("-other-pose.png"))
+    assert f"1 of 10 close-ups have no entry" in said and name in said, said
+    sealed = json.loads((place / "study/study.json").read_text(encoding="utf-8"))["close_ups"][name]
+    number = next(n for n in range(100, 1000) if steps.seal(name, n) == sealed)
+    listed = (place / "items.md").read_text(encoding="utf-8")
+    (place / "items.md").write_text(listed.replace(f"## {name}\nnumber:\n", f"## {name}\nnumber: {number}\n- nothing new\n"), encoding="utf-8")
+    drawing = place / "drawing/curves.json"
+    together(
+        lambda: blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "curves.json", "--out", drawing.parent),
+        lambda: read_rows(root, place),
+    )
+    script = (place / "doll.py").read_text(encoding="utf-8")
+    start = script.index("CHEEK = {")
+    hollow = 'CHEEK = {"chin": [10, 24, 42, 62, 84], "mouth": [10, 24, 42, 62, 84], "nose": [10, 24, 42, 62, 84], "eye": [40, 66, 82, 93, 99], "brow": [35, 60, 78, 92, 98]}'
+    (place / "hollow.py").write_text(script[:start] + hollow + script[script.index("\n", start) :], encoding="utf-8")
+    blender(place / "hollow.py", drawing, root / "hollow.blend", fail=True)
+    check = ["--study", place / "study", "--out"]
+    said, told = together(
+        lambda: blender(SCRIPTS / "head_check.py", *check, root / "hollow", scene=root / "hollow-head.blend", fail=True),
+        lambda: blender(SCRIPTS / "head_check.py", *check, root / "gaunt", "--explain", "her cheeks are sunken on purpose", scene=root / "hollow-head.blend"),
+    )
+    assert "NOT YET" in said and "It looks hollow. Raise 15 and 30 in the row nose" in said, said
+    assert "HEAD MEASURED" in told and [Path(note["picture"]).parent.name for note in steps.Steps(place / "study").notes("head")] == ["gaunt"], told
+    size = struct.unpack(">II", (root / "hollow/head.png").read_bytes()[16:24])
+    assert size == (2524, 52 + 3 * 500 + 2 * 6), size
+
+
+def test_faces(root):
+    place = root / "doll"
+    shutil.copytree(DOLL, place)
+    blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--only-sheet", "--out", place / "study")
+    blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "curves.json", "--out", place / "drawing")
+    blender(FACES, place / "drawing/curves.json", place / "doll.py", SCRIPTS)
+
+
 def test_doll(root):
     place, model, painted = root / "doll", root / "doll.blend", root / "painted.blend"
     shutil.copytree(DOLL, place)
     drawing = place / "drawing/curves.json"
-    blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--out", place / "study")
+    listed = (place / "items.md").read_text(encoding="utf-8")
+    said = blender(SCRIPTS / "study_sheet.py", "--views", place / "views.json", "--height", "1", "--only-sheet", "--out", place / "study")
+    assert "Step 4, rows" in said and "Step 6, curves" in said and "Step 3" not in said, said
+    assert (place / "items.md").read_text(encoding="utf-8") == listed
     trace = ["--study", place / "study", "--curves", place / "curves.json", "--close", "front,0,0.1,0.78,0.88,0.01"]
     said = blender(SCRIPTS / "trace_sheet.py", *trace, "--out", drawing.parent)
     assert "look at" not in said, said
@@ -299,10 +397,20 @@ def test_doll(root):
     astray = json.loads((place / "curves.json").read_text(encoding="utf-8"))
     astray["front"]["Neck"]["points"] = [[0.30, 0.67], [0.31, 0.70]]
     (place / "astray.json").write_text(json.dumps(astray), encoding="utf-8")
-    said = blender(SCRIPTS / "trace_sheet.py", "--study", place / "study", "--curves", place / "astray.json", "--out", place / "astray")
+    stray = ["--study", place / "study", "--curves", place / "astray.json", "--out", place / "astray"]
+    said, early = together(lambda: blender(SCRIPTS / "trace_sheet.py", *stray), lambda: blender(place / "doll.py", drawing, model, fail=True))
     assert "look at Neck" in said, said
-    blender(place / "doll.py", drawing, model)
-    blender(place / "doll.py", drawing, model, fail=True)
+    assert "Not yet" in early and "Step 4, rows: front" in early and not model.exists(), early
+    read_rows(root, place)
+    bald = model.with_name("doll-head.blend")
+    said = blender(place / "doll.py", drawing, model, fail=True)
+    assert "13 parts are left out" in said and "head_check.py" in said and bald.exists() and not model.exists(), said
+    said = blender(SCRIPTS / "head_check.py", "--study", place / "study", "--out", root / "head", scene=bald)
+    assert "HEAD MEASURED" in said and "NOT YET" not in said, said
+    compared(place)
+    listed = (place / "items.md").read_text(encoding="utf-8")
+    said = blender(place / "doll.py", drawing, model)
+    assert "Next, steps 12 and 13" in said, said
     saved = digest(model)
     study = ["--study", place / "study"]
 
@@ -324,11 +432,73 @@ def test_doll(root):
         found = tool(root, "blender_review", "audited", *options, scene=model)
         assert not any(found["totals"][k] for k in FAULTS) and found["uv_overlap"]["positive_area_pairs"] == 0, found["totals"]
 
+    def handed_over(name, scene, *options, home=place, fail=False):
+        out, saved = root / name, root / f"{name}.blend"
+        said = blender(SCRIPTS / "deliver.py", "--study", home / "study", "--out", out, "--save", saved, *options, scene=scene, fail=fail)
+        assert saved.exists() != fail and json.loads((out / "report.json").read_text(encoding="utf-8"))["ready"] != fail, said
+        assert ("NOT READY" if fail else "READY") in said, said
+        return said, saved
+
     def projected():
         options = ["--views", place / "views.json", "--height", "1", "--size", "256", "--collection", "HIGH", "--include", "^Dress$", "--save", painted]
         assert set(tool(root, "project_colors", "projected", *options, scene=model)["textures"]) == {"Dress"} and painted.exists()
 
-    together(look, audited, projected, lambda: matched("front"), lambda: matched("side"))
+    def reshaped():
+        script = (place / "doll.py").read_text(encoding="utf-8")
+        (place / "thin.py").write_text(script.replace('"nose": [33, 61, 82, 95, 99]', '"nose": [20, 44, 66, 86, 97]'), encoding="utf-8")
+        said = blender(place / "thin.py", drawing, root / "thin.blend", fail=True)
+        assert "it changed by" in said and (root / "thin-head.blend").exists() and not (root / "thin.blend").exists(), said
+
+    def strayed():
+        far = shifted(
+            root, bald, "stray", "for name in ('Lash.L', 'Lash.R'):", "    points = bpy.data.objects[name].data.vertices",
+            "    out = max(abs(v.co.x) for v in points)", "    for v in points:", "        v.co.y += max(0, abs(v.co.x) - out + 0.004) * 12",
+        )
+        said = blender(SCRIPTS / "head_check.py", "--study", place / "study", "--out", root / "stray", scene=far, fail=True)
+        assert "Lash.L runs 0.0" in said and "back along the side of the head" in said and "HEAD MEASURED" not in said, said
+
+    again = lambda: blender(place / "doll.py", drawing, model, fail=True)
+    together(look, audited, projected, lambda: matched("front"), lambda: matched("side"), again, reshaped, strayed)
+
+    def compared_parts(name, scene, home=place, fail=False, **said):
+        told = blender(SCRIPTS / "part_check.py", "--study", home / "study", "--out", root / name, scene=scene, fail=fail)
+        if not fail:
+            answered(home, **said)
+        return told
+
+    changed, beside = root / "changed", root / "beside"
+    shutil.copytree(place, changed)
+    shutil.copytree(place, beside)
+    (changed / "items.md").write_text(listed.replace("-> Belt", "-> Belt, Buckle").replace("-> Button", "").replace("- 40: swells at the cheek", "- 40:"), encoding="utf-8")
+    aside = shifted(root, painted, "aside", "for obj in bpy.data.objects:", "    obj.matrix_world.translation.x += 0.008")
+    apart = shifted(root, painted, "apart", "bpy.data.objects['Button'].matrix_world.translation.y -= 0.02")
+    why = "the model stands aside for this test"
+
+    def told_aside():
+        assert "8 pictures" in compared_parts("parts-beside", aside, beside), root
+        return handed_over("told", aside, "--explain", f"front={why}", "--explain", f"back={why}", home=beside)[0]
+
+    def finished():
+        seen = compared_parts("parts", painted, Button="a little large -> stays: the sheet draws a thick line round it")
+        return seen, *handed_over("given", painted)
+
+    (unpainted, _), flat, (seen, said, given), (unbuilt, _), told = together(
+        lambda: handed_over("unpainted", model, home=changed, fail=True),
+        lambda: compared_parts("parts-flat", model, changed, fail=True),
+        finished, lambda: handed_over("unbuilt", aside, home=changed, fail=True), told_aside,
+    )
+    assert "Step 12, colors" in unpainted and "Step 13, look: the parts have not stood" in unpainted and "Step 13, outline" not in unpainted, unpainted
+    assert "Not yet" in flat and "Step 12, colors" in flat and "--flat" in flat and "Buckle (Belt)" in flat and not (root / "parts-flat").exists(), flat
+    assert "hang free" not in seen and "Next: Step 13, look: open these" in seen and "02-face-back.png" not in seen, seen
+    assert "MESH PASSES" in said and "- Button: a little large, because the sheet draws a thick line round it" in said and digest(given) == digest(painted), said
+    assert "Step 7, bald head" in unbuilt and "Still empty: 40" in unbuilt, unbuilt
+    assert "Buckle (Belt)" in unbuilt and "`-> object`: Button" in unbuilt and "Step 12" not in unbuilt, unbuilt
+    assert "Step 13, outline: front" in unbuilt and "The whole model sits [-4, 0] px off" in unbuilt and "--explain front" in unbuilt, unbuilt
+    assert f"%: {why}" in told, told
+    seen = blender(SCRIPTS / "part_check.py", "--study", place / "study", "--out", root / "parts-apart", scene=apart)
+    assert "7 did not change" in seen and "hang free" in seen and "Button, 0.0" in seen and "03-body-front+side.png" in seen.rpartition("Next")[2], seen
+    loose, _ = handed_over("apart-given", apart, fail=True)
+    assert "loose parts: Button, 0.0" in loose and '--explain "Button=..."' in loose and "copy the number" in loose, loose
     assert digest(model) == saved
 
 
@@ -345,12 +515,15 @@ if __name__ == "__main__":
         raise SystemExit("Run tests with Python assertions enabled.")
     with tempfile.TemporaryDirectory(dir=ROOT, prefix=".smoke-") as temporary, ThreadPoolExecutor() as pool:
         jobs = []
-        for run in (test_review, test_outline, test_body, test_build, test_doll, test_dressed):
+        wanted = set(sys.argv[1:])
+        for run in (test_review, test_outline, test_body, test_build, test_angled, test_faces, test_doll, test_dressed):
+            if wanted and run.__name__ not in wanted:
+                continue
             folder = Path(temporary) / run.__name__
             folder.mkdir()
             jobs.append(pool.submit(run, folder))
         version = [job.result() for job in jobs][0]
     print(
         f"Blender {version} passed stage, mesh, UV, bake mask, quad loop, edge flow, clay, silhouette, parametric body, "
-        "measuring, study, tracing, shape kit, doll, dressed character, overlay, color projection, soundness, bending and source integrity checks."
+        "measuring, study, tracing, shape kit, bald head, face mesh, angled pictures, doll, parts beside the sheet, dressed character, overlay, color projection, soundness, bending and source integrity checks."
     )

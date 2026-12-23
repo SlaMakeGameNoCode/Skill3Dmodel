@@ -20,6 +20,7 @@ class Cage:
     firm: dict = field(default_factory=dict)
     grid: np.ndarray = field(default=None, kw_only=True)
     closed: bool = field(default=False, kw_only=True)
+    marks: dict = field(default=None, kw_only=True)
 
 
 def ordered(table, width, label="table"):
@@ -34,22 +35,55 @@ def ordered(table, width, label="table"):
     return rows
 
 
-def spline(knots, values, at):
+def bends_of(x, flat):
+    h = np.diff(x)
+    bend = np.zeros_like(flat)
+    if len(x) > 2:
+        system = np.diag(2 * (h[:-1] + h[1:])) + np.diag(h[1:-1], 1) + np.diag(h[1:-1], -1)
+        slope = np.diff(flat, axis=0) / h[:, None]
+        bend[1:-1] = np.linalg.solve(system, 6 * np.diff(slope, axis=0))
+    return bend
+
+
+def spline(knots, values, at, bend=None):
     x, y = np.asarray(knots, float), np.asarray(values, float)
     t = np.atleast_1d(np.asarray(at, float))
     n = len(x)
     flat = y.reshape(n, -1)
     h = np.diff(x)
-    bend = np.zeros_like(flat)
-    if n > 2:
-        system = np.diag(2 * (h[:-1] + h[1:])) + np.diag(h[1:-1], 1) + np.diag(h[1:-1], -1)
-        slope = np.diff(flat, axis=0) / h[:, None]
-        bend[1:-1] = np.linalg.solve(system, 6 * np.diff(slope, axis=0))
+    bend = bends_of(x, flat) if bend is None else bend
     k = np.clip(np.searchsorted(x, t, side="right") - 1, 0, n - 2)
     w = h[k][:, None]
     a, b = (x[k + 1] - t)[:, None] / w, (t - x[k])[:, None] / w
     out = a * flat[k] + b * flat[k + 1] + ((a**3 - a) * bend[k] + (b**3 - b) * bend[k + 1]) * w * w / 6
     return out.reshape(len(t), *y.shape[1:])
+
+
+def slopes_of(x):
+    n, h = len(x), np.diff(x)
+    secant = (np.eye(n)[1:] - np.eye(n)[:-1]) / h[:, None]
+    out = np.vstack([secant[:1], np.zeros((n - 2, n)), secant[-1:]])
+    out[1:-1] = (h[1:, None] * secant[:-1] + h[:-1, None] * secant[1:]) / (h[:-1] + h[1:])[:, None]
+    return out
+
+
+def nearby(x, slopes, at):
+    k = np.clip(np.searchsorted(x, at, side="right") - 1, 0, len(x) - 2)
+    w = (x[k + 1] - x[k])[:, None]
+    u = (at - x[k])[:, None] / w
+    out = u * (1 - u) ** 2 * w * slopes[k] + u * u * (u - 1) * w * slopes[k + 1]
+    rows = np.arange(len(at))
+    out[rows, k] += ((1 + 2 * u) * (1 - u) ** 2)[:, 0]
+    out[rows, k + 1] += (u * u * (3 - 2 * u))[:, 0]
+    return out
+
+
+def flowing(values, stiff, held=()):
+    y = np.asarray(values, float)
+    bend = np.diff(np.eye(len(y)), 2, axis=0)
+    weight = np.ones(len(y))
+    weight[list(held)] = 1e6
+    return np.linalg.solve(np.diag(weight) + stiff * bend.T @ bend, weight * y)
 
 
 def monotone(knots, values, at):

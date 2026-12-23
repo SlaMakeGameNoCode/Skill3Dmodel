@@ -1,0 +1,258 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPTS = Path(os.environ.get("SKILL_DIR", ROOT / "skills" / "blender-character-modeling")).resolve() / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import steps
+
+NUMBERS = {"01-head-front.png": 123, "02-body-front+left.png": 456}
+FIGURES = {
+    "front": {"view": "front", "check_only": False, "px": [10, 100, 90, 300]},
+    "left": {"view": "side_pos_x", "check_only": False, "px": [110, 100, 150, 300]},
+    "back": {"view": "back", "check_only": True, "px": [210, 100, 290, 300]},
+}
+
+
+def written(first="123", second="456", items=("- Hat: on the head", "- Shoe: on the foot"), left=()):
+    head = f"## 01-head-front.png\nnumber: {first}\n{items[0]}\n\n## 02-body-front+left.png\nnumber: {second}\n"
+    return "# Items\n\n    - name: example\n\n" + head + "\n".join(items[1:]) + "\n\n## Leftovers\n" + "\n".join(left) + "\n"
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        place = tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR"))
+        self.addCleanup(place.cleanup)
+        self.root = Path(place.name).resolve()
+        self.study = self.root / "study"
+        self.study.mkdir()
+        (self.study / "study.json").write_text(json.dumps({
+            "views_file": "../views.json", "figures": FIGURES, "close_ups": {name: steps.seal(name, number) for name, number in NUMBERS.items()},
+        }), encoding="utf-8")
+        self.steps = steps.Steps(self.study)
+
+    def read(self):
+        self.steps.items.write_text(written(), encoding="utf-8")
+        self.steps.note(rows=[[100, 300, 5]], view="front")
+        self.steps.note(rows=[[100, 300, 5]], view="left")
+        self.steps.note(curves={"front": ["Jaw", "Eye"], "left": ["Profile"], "back": []})
+
+    def test_every_step_is_asked_for(self):
+        found = "\n".join(self.steps.before_build())
+        for words in ("2 of 2 close-ups", "front is read over 0%", "left is read over 0%", "none is traced in front and left"):
+            self.assertIn(words, found)
+        self.assertNotIn("back is read", found)
+        with self.assertRaisesRegex(ValueError, "Not yet"):
+            steps.require(self.study)
+        self.read()
+        self.assertEqual(self.steps.before_build(), [])
+        steps.require(self.study)
+
+    def test_the_printed_number_proves_the_picture_was_opened(self):
+        self.read()
+        for wrong in (written(second="457"), written(second="")):
+            self.steps.items.write_text(wrong, encoding="utf-8")
+            found = self.steps.before_build()
+            self.assertEqual(len(found), 1)
+            self.assertIn("02-body-front+left.png", found[0])
+            self.assertNotIn("01-head-front.png", found[0])
+
+    def test_a_list_without_items_does_not_count(self):
+        self.read()
+        self.steps.items.write_text(written(items=("- nothing new", "- nothing new")), encoding="utf-8")
+        self.assertIn("names no item", self.steps.before_build()[0])
+        self.steps.items.write_text(written(items=("- Hat: on the head", "")), encoding="utf-8")
+        self.assertIn("1 of 2 close-ups", self.steps.before_build()[0])
+
+    def test_rows_have_to_cover_the_figure(self):
+        self.read()
+        self.steps.log.write_text("", encoding="utf-8")
+        self.steps.note(rows=[[100, 240, 5]], view="front")
+        self.steps.note(rows=[[100, 300, 50]], view="left")
+        self.steps.note(curves={"front": ["Jaw"], "left": ["Profile"]})
+        share = self.steps.rows_read()
+        self.assertAlmostEqual(share["front"], 0.72, 2)
+        self.assertLess(share["left"], 0.2)
+        self.assertEqual(len(self.steps.before_build()), 2)
+        self.steps.note(rows=[[236, 280, 4]], view="front")
+        self.steps.note(rows=[[100, 300, 5]], view="left")
+        self.assertEqual(self.steps.before_build(), [])
+
+    def test_a_view_of_the_same_direction_is_enough(self):
+        self.read()
+        self.steps.log.write_text("", encoding="utf-8")
+        self.steps.note(rows=[[100, 300, 5]], view="back")
+        self.steps.note(rows=[[100, 300, 5]], view="left")
+        self.steps.note(curves={"back": ["Nape"], "left": ["Profile"]})
+        self.assertEqual(self.steps.before_build(), [])
+
+    def test_every_item_needs_its_object(self):
+        self.read()
+        self.assertIn("Hat, Shoe", self.steps.before_look(["Hat", "Shoe.L"])[0])
+        items = ("- Hat: on the head -> Hat, Hat band", "- Shoe: on the foot → Shoe", "- Lace: on the shoe -> Lace.*", "- Print: on the hat -> texture", "- Sock: in the shoe -> left out: hidden by the shoe", "- nothing new")
+        self.steps.items.write_text(written(items=items, left=("- Hat, back, 2 px low",)), encoding="utf-8")
+        astray, left = self.steps.before_look(["Hat", "Shoe.L", "Shoe.R", "Lace.001"])
+        self.assertIn("Hat band (Hat)", astray)
+        self.assertNotIn("Shoe", astray)
+        self.assertIn("Hat, back, 2 px low", left)
+        self.assertEqual(self.steps.set_aside(), {"Sock": "hidden by the shoe"})
+        self.steps.items.write_text(written(items=items, left=("- Hat, back, 2 px low -> raised",)), encoding="utf-8")
+        self.assertEqual(self.steps.before_look(["Hat", "Hat band", "Shoe.L", "Lace.001"]), [])
+
+    def test_the_hair_waits_for_the_bald_head(self):
+        self.read()
+        self.assertIn("has not stood beside the human head", self.steps.before_hair()[0])
+        self.assertIn("head_check.py", self.steps.next_step())
+        self.steps.note(head="head.npz", picture="head-01/head.png", number=321, explained=None)
+        self.steps.open_head()
+        text = self.steps.items.read_text(encoding="utf-8")
+        self.assertLess(text.index("## Bald head"), text.index("## Leftovers"))
+        self.assertIn("copy the number", self.steps.before_hair()[0])
+        self.steps.items.write_text(text.replace("## Bald head\nnumber:", "## Bald head\nnumber: 321").replace("- 20:", "- 20: rounder"), encoding="utf-8")
+        self.assertIn("Still empty: 40, 60, user", self.steps.before_hair()[0])
+        text = self.steps.items.read_text(encoding="utf-8")
+        for name in ("40", "60", "user"):
+            text = text.replace(f"- {name}:", f"- {name}: seen")
+        self.steps.items.write_text(text, encoding="utf-8")
+        self.assertEqual(self.steps.before_hair(), [])
+
+    def test_the_lines_of_the_bald_head_survive_another_check(self):
+        self.read()
+        self.steps.note(head="head.npz", picture="head.png", number=321, explained=None)
+        self.assertFalse(self.steps.open_head())
+        text = self.steps.items.read_text(encoding="utf-8").replace("## Bald head\nnumber:", "## Bald head\nnumber: 321")
+        for name in ("20", "40", "60", "user"):
+            text = text.replace(f"- {name}:", f"- {name}: seen at {name}")
+        self.steps.items.write_text(text, encoding="utf-8")
+        self.assertEqual(self.steps.before_hair(), [])
+        self.steps.note(head="head.npz", picture="head.png", number=654, explained=None)
+        self.assertTrue(self.steps.open_head())
+        again = self.steps.items.read_text(encoding="utf-8")
+        self.assertEqual(again, text.replace("number: 321", "number:"))
+        self.assertIn("copy the number", self.steps.before_hair()[0])
+        self.steps.items.write_text(again.replace("## Bald head\nnumber:", "## Bald head\nnumber: 654"), encoding="utf-8")
+        self.assertEqual(self.steps.before_hair(), [])
+
+    def test_the_bald_head_is_no_item(self):
+        self.read()
+        self.steps.open_head()
+        self.assertEqual(list(self.steps.seen()), list(NUMBERS))
+        self.assertIn("Hat, Shoe", self.steps.before_look(["Hat"])[0])
+        self.assertNotIn("20", self.steps.before_look(["Hat"])[0])
+
+    def test_the_next_step_names_the_pictures_to_open(self):
+        self.read()
+        self.steps.note(head="head.npz", picture="head.png", number=321, explained=None)
+        self.steps.open_head()
+        text = self.steps.items.read_text(encoding="utf-8").replace("## Bald head\nnumber:", "## Bald head\nnumber: 321")
+        for name in ("20", "40", "60", "user"):
+            text = text.replace(f"- {name}:", f"- {name}: seen")
+        self.steps.items.write_text(text.replace("- Hat: on the head", "- Hat: on the head -> Hat"), encoding="utf-8")
+        found = self.steps.next_step()
+        self.assertIn("1 items", found)
+        self.assertIn("first Shoe", found)
+        self.assertIn("02-body-front+left.png", found)
+        self.assertNotIn("01-head-front.png", found)
+        self.steps.items.write_text(text.replace("- Hat: on the head", "- Hat: on the head -> Hat").replace("- Shoe: on the foot", "- Shoe: on the foot -> Shoe"), encoding="utf-8")
+        self.assertIn("deliver.py", self.steps.next_step())
+
+    def look(self, model, **sources):
+        areas = {f"{name}.png": {"picture": f"/parts/{name}.png", "from": source, "items": ["Hat", "Shoe", steps.REST]} for name, source in sources.items()}
+        return self.steps.open_looks(model, areas)
+
+    def answer(self, name, source, *lines):
+        text = self.steps.items.read_text(encoding="utf-8")
+        start = text.index(f"## Look {name}.png")
+        end = text.find("\n## ", start) if "\n## " in text[start:] else len(text)
+        number = steps.printed_number(f"{name}.png", [source])
+        self.steps.items.write_text(text[:start] + f"## Look {name}.png\nnumber: {number}\n" + "\n".join(lines) + "\n" + text[end:], encoding="utf-8")
+
+    def test_every_part_is_compared_before_the_handover(self):
+        self.read()
+        self.assertIn("part_check.py", self.steps.before_handover("one")[0])
+        self.assertEqual(self.look("one", head="one", body="one"), ["head.png", "body.png"])
+        self.assertEqual(list(self.steps.seen()), list(NUMBERS))
+        unread, bare = self.steps.before_handover("one")
+        self.assertIn("/parts/head.png, /parts/body.png", unread)
+        self.assertIn("Hat in head.png, Shoe in head.png, the rest in head.png, Hat in body.png", bare)
+        self.answer("head", "one", "- Hat: same")
+        self.assertIn("what differs: Shoe in head.png, the rest in head.png, Hat in body.png", self.steps.before_handover("one")[1])
+        self.answer("head", "one", "- Hat: same", "- Shoe: Same.", "- the rest: same")
+        self.answer("body", "one", "- Hat: too flat -> stays: fine", "- Shoe: no laces -> stays: the user asked for plain shoes", "- the rest: a dent -> smoothed", "")
+        differing, = self.steps.before_handover("one")
+        self.assertIn("2 differences are open", differing)
+        self.assertIn("Hat in body.png: too flat; the rest in body.png: a dent", differing)
+        self.assertNotIn("laces", differing)
+        self.assertIn("another build", self.steps.before_handover("two")[0])
+        self.answer("body", "one", "- Hat: same", "- Shoe: no laces -> stays: the user asked for plain shoes", "- the rest: same", "")
+        self.assertEqual(self.steps.before_handover("one"), [])
+        self.assertEqual(self.steps.looked()[3], ["Shoe: no laces, because the user asked for plain shoes"])
+        self.assertIn("2 of 2 pictures read, 0 lines empty, 0 differences open, 1 stay with a reason", "\n".join(self.steps.summary()))
+
+    def test_unchanged_pictures_keep_their_answers(self):
+        self.read()
+        self.look("one", head="one", body="one")
+        self.answer("head", "one", "- Hat: same", "- Shoe: same", "- the rest: same")
+        self.answer("body", "one", "- Hat: same", "- Shoe: too long", "- the rest: same")
+        self.assertEqual(self.look("two", head="one", body="two"), ["body.png"])
+        text = self.steps.items.read_text(encoding="utf-8")
+        self.assertEqual(text.count("## Look "), 2)
+        self.assertEqual(text.count("- Shoe: too long"), 1)
+        unread, differing = self.steps.before_handover("two")
+        self.assertIn("/parts/body.png", unread)
+        self.assertNotIn("/parts/head.png", unread)
+        self.answer("body", "two", "- Hat: same", "- Shoe: same", "- the rest: same")
+        self.assertEqual(self.steps.before_handover("two"), [])
+
+    def test_the_list_survives_another_study(self):
+        self.steps.open_list()
+        fresh = self.steps.items.read_text(encoding="utf-8")
+        self.assertEqual(list(steps.read_items(self.steps.items)), [*NUMBERS, "Leftovers"])
+        self.steps.open_list()
+        self.assertEqual(self.steps.items.read_text(encoding="utf-8"), fresh)
+        self.steps.items.write_text(written(left=("- Hat, back",)), encoding="utf-8")
+        self.steps.study["close_ups"]["03-legs-front.png"] = steps.seal("03-legs-front.png", 789)
+        self.steps.open_list()
+        found = steps.read_items(self.steps.items)
+        self.assertEqual(list(found), [*NUMBERS, "03-legs-front.png", "Leftovers"])
+        self.assertEqual(found["01-head-front.png"], {"number": "123", "items": [("Hat: on the head", "")]})
+        self.assertEqual(found["Leftovers"]["items"], [("Hat, back", "")])
+
+    def test_the_printed_number_is_stable(self):
+        self.assertEqual(steps.printed_number("a.png", ["x"]), steps.printed_number("a.png", ["x"]))
+        found = {steps.printed_number(f"{n}.png", ["x"]) for n in range(40)}
+        self.assertGreater(len(found), 30)
+        self.assertTrue(all(100 <= number < 1000 for number in found))
+
+    def test_the_overview_follows_the_delivered_file(self):
+        self.read()
+        run = [sys.executable, str(SCRIPTS / "steps.py"), str(self.study)]
+        model = self.root / "model.blend"
+        self.assertIn("not yet", subprocess.check_output(run, text=True))
+        model.write_bytes(b"one")
+        self.steps.note(delivered=str(model), sha256=steps.fingerprint(model))
+        self.assertIn("is the file that passed", subprocess.check_output(run, text=True))
+        model.write_bytes(b"two")
+        self.assertIn("changed after it passed", subprocess.check_output(run, text=True))
+        model.unlink()
+        self.assertIn("is gone", subprocess.check_output(run, text=True))
+
+    def test_missing_and_old_studies_are_named(self):
+        with self.assertRaisesRegex(ValueError, "holds no study"):
+            steps.require(self.root / "nowhere")
+        old = json.loads((self.study / "study.json").read_text(encoding="utf-8"))
+        (self.study / "study.json").write_text(json.dumps({**old, "close_ups": list(NUMBERS)}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "older version"):
+            steps.Steps(self.study)
+
+    def test_bundled_examples_pass(self):
+        steps.require(SCRIPTS.parent / "references" / "study")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -58,6 +58,18 @@ def main():
     ruled[270:290, 170:200, :3] = 0.9
     save(root, "ruled", ruled)
     save(root, "drawn", np.repeat(figure()[..., None], 4, axis=2))
+    y, x = np.mgrid[0:300, 0:200]
+    floor = painted(figure())
+    floor[(np.abs(x - 90) < 70) & (np.abs(y - 240) < 7) & ~figure(), :3] *= 0.7
+    save(root, "shadow", floor)
+    handle = figure()
+    handle[150:200, 120:160] = True
+    handle[155:195, 120:155] = False
+    save(root, "handle", painted(handle))
+    frame = {key: value for key, value in SHEET.items() if key != "image_size"}
+    view = {"name": "front", "view": "front", "image": "handle.png", "sheet": frame}
+    (root / "closed.json").write_text(json.dumps([view]), encoding="utf-8")
+    (root / "opened.json").write_text(json.dumps([{**view, "gaps": [[135, 175]]}]), encoding="utf-8")
     clear = painted(figure())
     clear[~figure(), 3] = 0
     save(root, "clear", clear)

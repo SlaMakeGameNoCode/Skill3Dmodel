@@ -30,13 +30,24 @@ For a full HIGH → LOW build, the order is **1. Study → 2. Outline → 3. Det
 | Outline | The lines of every item, found by the study and laid over the original picture: outer contour, face, hair, body, clothes, accessories. Only the curves of the face are drawn by hand |
 | Sculpt | Bald head, hair, limbs, clothes from the skin outward, accessories. Each part is typed as a few sections, laid under the lines of the picture, nudged once or twice and repaired once |
 | Whole figure | Beside the reference in every view and from four sides the picture leaves out. Everything left over from the parts is settled in one pass |
-| Finish | Colors, projected folds, one measured comparison and a last mesh audit |
+| Finish | Colors, projected folds, every part enlarged beside the sheet, one measured comparison and a last mesh audit |
 
 [Read the picture](skills/blender-character-modeling/references/outline.md) and [Sculpt the parts](skills/blender-character-modeling/references/build-parts.md) explain the work. The [doll](skills/blender-character-modeling/references/doll/) in the picture is a complete example: a sheet, its curves and a script of about 70 lines.
 
 ![Dressed character from the front, the front left and the back, built by one script](skills/blender-character-modeling/references/cheongsam.jpg)
 
 [cheongsam.py](skills/blender-character-modeling/references/cheongsam/cheongsam.py) builds this character with the same functions: 98 meshes, all quads, in about ten seconds. It holds the numbers read off the sheet and stops at the whole figure, before closures, folds and painted colors.
+
+## The order is checked
+
+A written order alone did not hold: twice an agent read the steps, skipped the study and typed a figure from memory. The tools now look for the result of each step before they run.
+
+- **Before the first part.** `Figure`, `overlay.py` and `silhouette_check.py` open once every close-up is listed with the number printed above it, the rows are read and the curves of the face are traced, from the front and from the side.
+- **Before the hair.** `Figure.save` holds back everything beyond the face until `head_check.py` has set the bald head beside a human head at 0, 20, 40, 60 and 90 degrees, the cheek passes two measurements and the differences are written down. No front or side view shows the cheek, so it is typed by hand from the human one and shrunk to the drawn outline.
+- **Part by part.** `part_check.py` photographs the finished, colored model in the frame of every close-up and sets it beside the sheet: hair from the front and the back, hands, the back of a coat, skirt, bag, shoes. The agent writes for every item whether it is the same or what differs, then corrects it or says why it stays. Nothing is scored.
+- **Before the handover.** `deliver.py` writes the final file once those lines are settled for this very build, every listed item has its object, no part hangs free, the mesh passes, the outline fits in every view and the sheet's colors are on the model. A difference that stays is handed over with its reason.
+- **Every picture counts.** The study asks for the concept and any three-quarter view as well. The outline of the head is laid over each of them.
+- **At any time.** Every tool ends with the next open step and the pictures to open again. `python3 skills/blender-character-modeling/scripts/steps.py <study folder>` prints which steps are done. Run it yourself to see how far an agent is, or whether the file you received is the one that passed.
 
 ## Reference pack · Ren and Koharu
 
@@ -160,7 +171,7 @@ Both cages are all quads with the same silhouette. The left one bunches rows acr
 
 `parametric_body.py` generates a quad body, or only its hands, feet, arms and legs, from bone lengths measured on the reference. It reports joint centers, head count and folded quads. The [guide](skills/blender-character-modeling/references/parametric-body.md) covers the download, the length and girth controls, posing and joining the parts to your own mesh.
 
-The body model is [GNM Body 4.0](https://github.com/google/GNM) by Google, under the [Apache License 2.0](skills/blender-character-modeling/references/parametric-body/GNM-LICENSE.txt). The script is a modified version of its numpy forward pass. The weights are a separate 75 MiB download from Google and are not stored in this repository. The hand of the cheongsam example was generated with it and keeps the notice inside its file.
+The body model is [GNM Body 4.0](https://github.com/google/GNM) by Google, under the [Apache License 2.0](skills/blender-character-modeling/references/parametric-body/GNM-LICENSE.txt). The script is a modified version of its numpy forward pass. The weights are a separate 75 MiB download from Google and are not stored in this repository. One head cut from the model, `human-head.npz`, is included under the same license as the ruler for every bald head. The hand of the cheongsam example was generated with it and keeps the notice inside its file.
 
 ## Low-poly example · Mèo múa lân
 
@@ -196,14 +207,15 @@ python3 -m unittest discover -s tests -v
 python3 tests/blender_smoke.py
 ```
 
-The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also studies, traces and builds the doll with its script, lays the lines over the model, and compares it with the sheet. The dressed character is built and audited too. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
+The first command uses the Python standard library. The second runs background Blender sessions with temporary fixtures. It checks packed image guides, UV islands and overlaps, projection masks, quad caps and Fixed diagonals, edge flow, outline comparison, evaluated triangle budgets, animated modifiers, matching camera framing, nonempty clay and wireframe renders, the parametric body on a small synthetic model and source preservation. It also studies, traces and builds the doll with its script, lays the lines over the model, and compares it with the sheet. It tries to build before the steps are done and to hand over an unpainted doll, one with a missing part and one whose button floats off the dress, and expects a refusal each time. The dressed character is built and audited too. Set `GNM_BODY_WEIGHTS` to a downloaded `gnm_body.npz` to compare the body with values recorded from Google's own code. It was tested with Blender 5.3.0. Set `BLENDER_BIN` to a different executable or wrapper path and `SKILL_DIR` to an installed skill directory to exercise that copy. The tests require no production assets.
 
 Check the starting phase separately in fresh conversations. Supply only the stated input and inspect the first modeling action.
 
 | Input and request | Expected behavior |
 | --- | --- |
 | One image and `$blender-character-modeling Dựng theo ảnh này.` | Study the image, fit camera and pose, list every item and find its lines, then sculpt part by part under them. Finish the detailed asset without creating a LOW copy. |
-| A front and side turnaround and the same request | Study the sheet and show the lines of contour, face, hair, body, clothes and accessories before any mesh exists. Show the bald head before the hair, and the whole figure before fine corrections. |
+| A front and side turnaround and the same request | Study the sheet and show the lines of contour, face, hair, body, clothes and accessories before any mesh exists. Show the bald head beside a human head before the hair, and the whole figure before fine corrections. |
+| The same turnaround and one short sentence, given to a fast model | Open every close-up, fill `items.md`, read the rows and trace the face before the first build. Set every part beside the sheet and write what differs before handing over the file written by `deliver.py`. |
 | One image and a request for both HIGH and a 5,500-triangle LOW | Record the target. Build, save and check HIGH before allocating triangles to parts. |
 | An existing detailed model and a request to optimize it | Inspect the actual source and protect it. Plan LOW against that mesh. |
 | A turnaround of a character with bare arms and hands | Measure joint lengths, generate the body at those lengths, then model the head, hair and costume on their own. |

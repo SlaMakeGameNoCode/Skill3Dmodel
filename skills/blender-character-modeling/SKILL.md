@@ -9,8 +9,24 @@ description: Model detailed, editable characters in Blender from a reference pic
 
 - **One or two nudges per part, and one repair of its mesh.** What is still off after that goes on a **leftover list** and waits for the whole figure, where a mistake shows best beside its neighbors. The list has to be empty before you deliver, not before you go on.
 - **The eye decides.** The bundled scripts measure, draw over pictures and build quads. Judging a shape and choosing the next number stays with you. When a line misses, change the number you typed. Writing a program that searches for the numbers, or holding the next part back until a score passes, costs hours and ends in the same place.
-- **Write code for this character only.** When a bundled function refuses a part or bends it out of shape, build that part from typed numbers with `tube`, `cloth` or `raw`, note the fault and go on. Repair and extend the bundled scripts after the figure is delivered. One run mixed the two: of nine and a half hours, six went into tools and half an hour into the character.
+- **Write code for this character only.** When a bundled function refuses the shape of a part or bends it, build that part from typed numbers with `tube`, `cloth` or `raw`, note the fault and go on. Repair and extend the bundled scripts after the figure is delivered. One run mixed the two: of nine and a half hours, six went into tools and half an hour into the character.
 - **The whole figure stands early.** In the run this order comes from, the picture was read after 7 minutes, the bald head stood after 17, the hair after 30 and the whole dressed figure after 47. Folds, colors, the measured comparison and repairs followed. If an hour passes without a whole figure, leave the current part as it is and block out everything that is missing.
+
+## The gates between the steps
+
+Every step of a new character leaves a trace in the study folder or in `items.md`, and the next tool looks for it. A tool that says `Not yet` or `NOT READY` names the missing step and the command for it: do that step, then run the tool again.
+
+| Tool | Opens when |
+| --- | --- |
+| `shape_kit.Figure`, `overlay.py`, `silhouette_check.py` | Every close-up is opened and listed, the rows are read and the curves of the face are traced, each from the front and from the side |
+| `Figure.save`, for hair and everything after it | The bald head stood beside the bundled human head at five angles, its cheek passed, and `items.md` says what differs and what the user said |
+| `part_check.py`, which sets every part beside the sheet | Every item names the object that carries it, the leftover list is settled and the colors of the sheet are on the model |
+| `deliver.py` | Every item was compared with the sheet on this very build and is the same or stays different for a reason you wrote, no part hangs free, the head is the one that was checked, the mesh passes and the outline fits in every view |
+
+- **Between the gates nothing is scored.** They ask whether a step is done, so a part still takes one or two nudges. The cheek of the bald head is the one exception, because the sheet does not show it.
+- **Every tool ends with `Next`**: the open step, and the pictures to open again for it. Open them before you type the numbers. Pictures are the first thing a long session loses.
+- **The delivered file is the one `deliver.py` wrote.** Hand over that path and quote its `READY` lines.
+- `python3 scripts/steps.py study` prints what is done and what comes next. Run it when you resume work and when the user asks how far you are.
 
 ## Choose the starting point
 
@@ -27,10 +43,10 @@ Match the user's language. Build the actual asset when asked to model.
 
 1. **Identify the subject and output.** Distinguish design, style and topology references. Resolve the pose and whether the user needs a still, an editable model or a deformable asset. Identify what must survive, such as a rig, shape keys or painted UVs. Use reversible assumptions for unspecified details and disclose them at delivery.
 2. **Protect inputs.** Work in a new file and give every attempt its own name. Preserve source meshes, transforms, materials, UVs and rig.
-3. **Look at every area enlarged 4 to 7 times**, from head to sole, front first, then side, then back, hands and shoes on their own. Write the list of items: what it is, how it is attached, what lies under it.
+3. **List every picture you were given** in `views.json`, also a concept, a pose or a three-quarter view. Those show the cheek, which no front or side view does. Then **look at every area enlarged 4 to 7 times**, from head to sole, front first, then side, then back, hands and shoes on their own. Open every close-up of the study and write into `items.md` the number printed above it and each item you see: what it is, how it is attached, what lies under it.
 4. **Read the numbers.** Hold all views to one center line, top and ground. Then print the picture row by row as text, from which column to which column it is hair, skin or cloth, and read the plain color of every item.
 
-The study is done when the views agree on their shared landmarks, every close-up has been opened and everything seen in them is on the list, marked as observed or inferred.
+The study is done when `steps.py` shows every close-up listed and the rows read, and nothing you see in the close-ups is missing from the list. Mark each item as observed or inferred.
 
 ## Phase 2 — Outline every item
 
@@ -41,17 +57,17 @@ This phase is done when every item on the list has been found in the line pictur
 
 ## Phase 3 — Sculpt
 
-Work from the inside out, because hair needs the skull under it and cloth needs the body under it. For every part: type its numbers, build, lay the lines of the picture over it, nudge once or twice, then [read its wireframe](references/tools.md#audit-edge-flow), repair it once and go on. Repair a fan that closes on one point or a latitude-longitude sphere at once, because the next parts repeat it. A few skewed quads go on the leftover list.
+Work from the inside out, because hair needs the skull under it and cloth needs the body under it. For every part: type its numbers, build, lay the lines of the picture over it, nudge once or twice, then [read its wireframe](references/tools.md#audit-edge-flow), repair it once, write its object behind the item in `items.md` and go on. Repair a fan that closes on one point or a latitude-longitude sphere at once, because the next parts repeat it. A few skewed quads go on the leftover list.
 
-7. **Bald head.** Skull, jaw, neck and ears, then eyes, lids, brows, nose and lips. The skull follows human proportions, about 0.66 of its height wide and 0.86 long, and sits inside the hair with an even gap. Show the user the bald head from the front, side and three-quarter.
+7. **Bald head.** Skull, jaw, neck and ears, then eyes, lids, brows, nose and lips. The skull follows human proportions, about 0.66 of its height wide and 0.86 long, and sits inside the hair with an even gap. How deep the cheek is stands in no front or side view, so [type it by hand](references/build-parts.md#type-the-cheek), starting from the human head. Then set the head [beside the human head](references/build-parts.md#set-it-beside-a-human-head) with `head_check.py`. A face that comes out bigger than the drawing is shrunk by its measured outline. Show the user that picture before any hair.
 8. **Hair.** A shell around the skull first, then locks laid on it from root to tip.
 9. **Hands, arms, legs.** Hands come from the [parametric body](references/parametric-body.md) or an existing quad hand, scaled to the measured length.
 10. **Clothes, from the skin outward**, one part per layer, then shoes, trim and accessories.
-11. **Whole figure.** Set it beside the reference in every view and turn it to the four three-quarter sides that the picture leaves out. Show the user. Add what you see to the leftover list, then settle the list in one pass over all parts, the silhouette and the face first, the mesh last.
+11. **Whole figure.** Set it beside the reference in every view and turn it to the four three-quarter sides that the picture leaves out. Show the user. Add what you see to `Leftovers` in `items.md`, then settle the list in one pass over all parts, the silhouette and the face first, the mesh last.
 12. **Colors and folds.** Flat colors from the picture, light that turns with the camera, then folds and shading projected from the reference onto the cloth.
-13. **Final check of HIGH.** Audit the edge flow of the whole figure on the saved file and repair it until it [passes](references/sculpt-and-deformation.md#close-and-join-a-quad-cage). Measure the [outline](references/tools.md#compare-the-outline-with-a-reference-view) once in every view, correct what stands out, and name the differences that remain with their reasons.
+13. **Every part beside the sheet, then the final check of HIGH.** Run `part_check.py` on the colored build. It [sets every area next to the sheet](references/build-parts.md#set-every-part-beside-the-sheet), enlarged: hair from the front and the back, face, hands, back of the coat, skirt, bag, shoes. Open each picture and write item by item what differs. Correct all of it in one build, look again at the pictures that changed, and give what stays a reason. Then run [`deliver.py`](references/tools.md#hand-over-the-model) on that build. It audits the [mesh](references/sculpt-and-deformation.md#close-and-join-a-quad-cage), measures the outline in every view and writes the file to hand over once all of it holds.
 
-HIGH is done when every item on the list is built, the leftover list is empty, the audit passes on the saved file, and the user has seen the overlay, the wireframe and the turned views. Follow [Sculpt and deformation](references/sculpt-and-deformation.md) for anatomy and loops. Preserve the detailed mesh in a saved file or collection with comparison views.
+HIGH is done when `deliver.py` says `READY` and the user has seen the pictures it lists: the overlays, the wireframe and the turned views. Follow [Sculpt and deformation](references/sculpt-and-deformation.md) for anatomy and loops. Preserve the detailed mesh in a saved file or collection with comparison views.
 
 ## Phase 4 — Optimize only when requested
 
@@ -86,17 +102,20 @@ For a static reference, rotations you create reveal inconsistencies but cannot v
 
 ## Tools
 
-Resolve paths relative to this skill's directory. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it. [cheongsam.py](references/cheongsam/cheongsam.py) is the script of a whole dressed figure.
+Resolve paths relative to this skill's directory, and give the commands absolute paths. The [doll](references/doll/) is a small finished example of Phases 1 to 3: a sheet, its curves and the script that builds it. [cheongsam.py](references/cheongsam/cheongsam.py) is the script of a whole dressed figure.
 
 - `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame, draws the lines of every view and writes the close-ups.
 - `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.
 - `scripts/trace_sheet.py` lays the curves you typed over the picture, pulls them onto the drawn lines beside them and shows them enlarged. Use it for the face and for any other curve worth checking before it is built.
 - `scripts/shape_kit.py` is the import for a character script: quad heads, locks, tubes, cloth, plates, trim, materials and saving.
+- `scripts/head_check.py` sets the bald head beside a human head at five angles and beside every angled picture you were given, and measures the cheek.
 - `scripts/overlay.py` shows the reference, the model and the lines of the picture over the model, plus the model from its turned sides.
+- `scripts/part_check.py` sets every area of the finished model beside the same area of the sheet, opens a line for each item and names parts that hang free.
+- `scripts/deliver.py` checks the finished model against its study and writes the file to hand over.
 
 The [tool guide](references/tools.md) gives commands, input formats and limitations of the others.
 
-- `scripts/blender_review.py` inspects a scene without saving it: edge flow, crossing shells, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
+- `scripts/blender_review.py` inspects a scene without saving it: edge flow and crossing shells with a pass or a fail, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
 - `scripts/silhouette_check.py` compares one side of the model with a reference image in its own pixels and tells a framing error from a shape error.
 - `scripts/project_colors.py` projects the colors of the reference views onto the finished model.
 - `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download.
@@ -107,4 +126,4 @@ Use Blender directly or through an available Blender integration. When an integr
 
 ## Handoff
 
-Deliver the requested files and relevant evidence. Include the most revealing before/after angle for a correction. Give the triangle count of the cage, of the model with its modifiers on and of the heaviest parts. State what was measured, what was inferred, which poses and exports were tested, and which limitations remain. Distinguish a static reconstruction, a model with limited shape keys, and a skinned character with an animation rig.
+Deliver the requested files and relevant evidence. For a new character that is the file `deliver.py` wrote, its triangle counts and everything it asks you to tell the user. Include the most revealing before/after angle for a correction. State what was measured, what was inferred, which poses and exports were tested, and which limitations remain. Distinguish a static reconstruction, a model with limited shape keys, and a skinned character with an animation rig.

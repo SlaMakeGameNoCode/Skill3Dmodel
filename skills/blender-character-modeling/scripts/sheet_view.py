@@ -10,11 +10,14 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import VIEWS
-from line_art import area, color_edges, contours, difference, enlarged, outer_pixels, tidy, widest
+from line_art import area, color_edges, contours, difference, enlarged, labelled, outer_pixels, tidy, widest
 from reference_stage import read_sheet
 
 SIDES = ("front", "back", "side_pos_x", "side_neg_x")
-VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "guide_rows", "tolerance", "mask", "check_only"}
+VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "gaps", "shadow", "guide_rows", "tolerance", "mask", "check_only", "perspective"}
+OTHER_KEYS = {"name", "view", "image", "crop", "turn", "eye", "chin"}
+SHADOW = {"depth": 0.045, "dark": 0.55, "tint": 0.035}
+UNSURE = {"wide": 0.02, "off": 0.012}
 
 
 def span(text):
@@ -37,6 +40,8 @@ def add_options(p):
         "--solid", type=int, nargs=4, action="append", default=[], metavar=("X0", "Y0", "X1", "Y1"),
         help="Pixels inside the figure that share the background color, such as a white shirt",
     )
+    p.add_argument("--gap", type=int, nargs=2, action="append", default=[], metavar=("X", "Y"), help="Pixel of background that the figure closes in, such as between the legs")
+    p.add_argument("--keep-shadow", action="store_true", help="Count soft gray at the ground as part of the figure, for pale shoes without an outline")
     p.add_argument("--guide-rows", type=span, action="append", default=[], metavar="FIRST:LAST")
     p.add_argument("--mask", action="store_true", help="The image is a finished mask, white on black")
     p.add_argument("--tolerance", type=float, default=0.07, help="Color distance from the background, 0 to 1")
@@ -89,9 +94,9 @@ def spread(mask, combine, outside=0):
 
 def figure_field(rgba, finished, tolerance):
     if finished:
-        return rgba[..., 0].astype(float)
+        return rgba[..., 0].astype(float), None
     if rgba[..., 3].min() < 0.5:
-        return rgba[..., 3].astype(float)
+        return rgba[..., 3].astype(float), None
     height, width = rgba.shape[:2]
     y, x = np.mgrid[0:1:height * 1j, 0:1:width * 1j]
     basis = np.stack([np.ones_like(x), x, y, x * x, y * y, x * y], axis=-1).reshape(-1, 6)
@@ -99,17 +104,35 @@ def figure_field(rgba, finished, tolerance):
     rim = np.ones((height, width), dtype=bool)
     rim[4:-4, 4:-4] = False
     near = np.linalg.norm(color - np.median(color[rim.ravel()], axis=0), axis=1) < tolerance * 2
-    background = basis @ np.linalg.lstsq(basis[near], color[near], rcond=None)[0]
-    gap = difference(rgba, background.reshape(height, width, 3))
+    background = (basis @ np.linalg.lstsq(basis[near], color[near], rcond=None)[0]).reshape(height, width, 3)
+    gap = difference(rgba, background)
     given = gap > tolerance
     mask = spread(spread(given, np.logical_and), np.logical_or)
     for _ in range(3):
         mask = spread(mask, np.logical_or) & given
     core = spread(spread(mask, np.logical_and, 1), np.logical_and, 1)
-    edge = np.where(mask, gap, np.minimum(gap, tolerance)) / np.maximum(widest(np.where(mask, gap, 0), 2), 2 * tolerance)
-    field = np.where(core, 1.0, edge)
+    edge = np.where(mask, gap, np.minimum(gap, 0.98 * tolerance)) / np.maximum(widest(np.where(mask, gap, 0), 2), 2 * tolerance)
+    return np.where(core, 1.0, edge), background
+
+
+def on_floor(rgba, background, field, first):
+    color = rgba[..., :3]
+    share = (color * background).sum(axis=2) / (background**2).sum(axis=2)
+    soft = (share > SHADOW["dark"]) & (share < 1) & (difference(color, background * share[..., None]) < SHADOW["tint"])
+    soft[: max(first, 0)] = False
+    return outer_pixels((field < 0.5) | soft) & soft & (field >= 0.5)
+
+
+def closed_in(field):
     low = field < 0.5
-    return np.where(low & ~outer_pixels(low), 1.0, field)
+    return np.where(low & ~outer_pixels(low), labelled(low), -1)
+
+
+def middle(area):
+    runs = [(int(b - a), int(a), y) for y in np.flatnonzero(area.any(axis=1)).tolist() for a, b in np.flatnonzero(np.diff(np.pad(area[y].astype(int), 1))).reshape(-1, 2)]
+    widest_runs = [run for run in runs if run[0] == max(runs)[0]]
+    count, start, y = widest_runs[len(widest_runs) // 2]
+    return start + count // 2, y
 
 
 def frame_of(frame):
@@ -136,11 +159,49 @@ def level_marks(views, limit=0.006):
     return {name: round(max(z for _, z in found) - min(z for _, z in found), 4) for name, found in shared.items()}
 
 
-def read_views(path, height, extra=()):
+class Other:
+    def __init__(self, entry, folder):
+        if set(entry) - OTHER_KEYS or not {"name", "image"} <= set(entry):
+            raise ValueError(f"Check this picture: {entry}. It needs name and image, and may add {', '.join(sorted(OTHER_KEYS - {'name', 'image', 'view'}))}")
+        self.name, self.image, self.crop, self.turn = entry["name"], folder / entry["image"], entry.get("crop"), entry.get("turn")
+        if ("eye" in entry) != ("chin" in entry) or ("eye" in entry and self.turn is None):
+            raise ValueError(f"{self.name}: eye and chin are pixels [x, y] and go together with turn")
+        if self.turn is not None and not 0 <= self.turn < 360:
+            raise ValueError(f"{self.name}: turn runs from 0 to 360 degrees. 45 shows the front left of the character, whose nose points to screen left")
+        x0, y0 = (self.crop or (0, 0))[:2]
+        self.anchors = [(entry[key][0] - x0, entry[key][1] - y0) for key in ("eye", "chin")] if "eye" in entry else None
+        if self.anchors and self.anchors[0][1] >= self.anchors[1][1]:
+            raise ValueError(f"{self.name}: the eye lies above the chin")
+
+    def picture(self):
+        rgba = pixels(self.image)
+        height, width = rgba.shape[:2]
+        x0, y0, x1, y1 = self.crop or (0, 0, width, height)
+        if not (0 <= x0 < x1 <= width and 0 <= y0 < y1 <= height):
+            raise ValueError(f"{self.name}: crop must lie within {width}x{height}")
+        rgba = rgba[y0:y1, x0:x1]
+        return rgba[..., :3] * rgba[..., 3:] + (1 - rgba[..., 3:])
+
+
+def entries_of(path):
     with path.open(encoding="utf-8") as fp:
         entries = json.load(fp)
     if not isinstance(entries, list) or not entries:
         raise ValueError(f"{path.name} holds a list with at least one view")
+    return entries
+
+
+def read_others(path):
+    others = [Other(entry, path.parent) for entry in entries_of(path) if entry.get("view") == "other"]
+    if len({other.name for other in others}) < len(others):
+        raise ValueError("Two pictures share a name. Give each its own name")
+    return others
+
+
+def read_views(path, height, extra=()):
+    entries = [entry for entry in entries_of(path) if entry.get("view") != "other"]
+    if not entries:
+        raise ValueError(f"{path.name} holds no front or side view")
     known = VIEW_KEYS | set(extra)
     views = []
     for entry in entries:
@@ -154,6 +215,8 @@ def read_views(path, height, extra=()):
             crop=entry.get("crop"),
             ignore=entry.get("ignore", []),
             solid=entry.get("solid", []),
+            gap=entry.get("gaps", []),
+            keep_shadow=not entry.get("shadow", True),
             guide_rows=entry.get("guide_rows", []),
             mask=False,
             tolerance=entry.get("tolerance", 0.07),
@@ -162,7 +225,7 @@ def read_views(path, height, extra=()):
         if "mask" in entry:
             options.image, options.mask = path.parent / entry["mask"], True
             finished = SheetView(options)
-            view.field, view.mask = finished.field, finished.mask
+            view.field, view.mask, view.unsure, view.shadow_px = finished.field, finished.mask, [], 0
         view.name = entry.get("name", entry["view"])
         view.entry = entry
         views.append(view)
@@ -222,18 +285,44 @@ class SheetView:
         self.axis = "x" if self.right.x else "y"
         self.sign = self.right.x or self.right.y
         self.picture = picture[y0:y1, x0:x1]
-        self.field = figure_field(self.picture, args.mask, args.tolerance)
+        self.field, background = figure_field(self.picture, args.mask, args.tolerance)
         for first, last in args.guide_rows:
             top, bottom = first - 1 - y0, last + 1 - y0
             if top < 0 or bottom >= len(self.field):
                 raise ValueError("--guide-rows must leave one clean row on each side inside the crop")
             self.field[top + 1 : bottom] = np.minimum(self.field[top], self.field[bottom])
         self.ignored = np.zeros(self.field.shape, dtype=bool)
-        self.drawn = None
+        self.drawn, self.unsure, self.shadow_px = None, [], 0
+        if background is not None and not args.keep_shadow:
+            first = round(self.sheet["ground_y"] - SHADOW["depth"] * (self.sheet["ground_y"] - self.sheet["top_y"])) - y0
+            shadow = on_floor(self.picture, background, self.field, first)
+            self.field[shadow], self.shadow_px = 0, int(shadow.sum())
         for target, boxes in ((self.field, args.solid), (self.ignored, args.ignore)):
             for a, b, c, d in boxes:
                 target[max(b - y0, 0) : max(d - y0, 0), max(a - x0, 0) : max(c - x0, 0)] = True
+        if background is not None:
+            self.close(args.gap, background)
         self.mask = self.field >= 0.5
+
+    def close(self, gaps, background):
+        x0, y0 = self.box[:2]
+        areas = closed_in(self.field)
+        height, width = areas.shape
+        for x, y in gaps:
+            if not (0 <= x - x0 < width and 0 <= y - y0 < height) or self.field[y - y0, x - x0] >= 0.5:
+                raise ValueError(f"{self.name}: the gap [{x}, {y}] lies on the figure or outside the crop. Give a pixel of the background you see through it")
+            if areas[y - y0, x - x0] >= 0:
+                areas[areas == areas[y - y0, x - x0]] = -1
+        off = difference(self.picture, background)
+        same = max(UNSURE["off"], 2 * float(np.percentile(off[outer_pixels(self.field < 0.5)], 90)))
+        self.field[areas >= 0] = 1
+        least = (UNSURE["wide"] * (self.sheet["ground_y"] - self.sheet["top_y"])) ** 2
+        for name, count in zip(*np.unique(areas[(areas >= 0) & ~self.ignored], return_counts=True)):
+            area = areas == name
+            core = spread(area, np.logical_and)
+            if count > least and core.any() and np.median(off[core]) < same:
+                x, y = middle(area)
+                self.unsure.append(([x + x0, y + y0], int(count)))
 
     def place(self, u, v):
         return (u - self.sheet["axis_x"]) * self.unit, (self.sheet["ground_y"] - v) * self.unit

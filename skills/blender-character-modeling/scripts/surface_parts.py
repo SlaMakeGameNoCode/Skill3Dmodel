@@ -12,7 +12,14 @@ VIEWS = {
     "top": ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
     "bottom": ((1, 0, 0), (0, 1, 0), (0, 0, -1)),
 }
-VIEWS = {name: np.array(axes, float) for name, axes in VIEWS.items()}
+
+
+class Views(dict):
+    def __missing__(self, name):
+        raise ValueError(f"No view {name!r}. Name the side of the character: {', '.join(self)}. side_pos_x is its left side, whatever the sheet calls it")
+
+
+VIEWS = Views({name: np.array(axes, float) for name, axes in VIEWS.items()})
 
 
 def unit(v):
