@@ -194,7 +194,10 @@ def main():
     stays += [f"head: {note['explained']}" for note in steps.notes("head")[-1:] if note.get("explained")]
     if stays:
         print("Tell the user what stays different:\n" + "\n".join(f"- {line}" for line in stays))
+    if steps.unanswered():
+        print(f"The user has not answered yet about: {', '.join(steps.unanswered())}. Show those pictures again and ask")
     print("Show the user " + ", ".join([*pictures, *(str(args.out / "wireframe" / f"{name}.png") for name in AROUND)]))
+    print(steps.next_step(), flush=True)
 
 
 if __name__ == "__main__":

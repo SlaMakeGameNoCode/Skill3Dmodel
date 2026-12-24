@@ -11,6 +11,7 @@ SCRIPTS = Path(os.environ.get("SKILL_DIR", ROOT / "skills" / "blender-character-
 sys.path.insert(0, str(SCRIPTS))
 import steps
 
+INDEX = json.loads((SCRIPTS.parent / "references" / "pictures" / "index.json").read_text(encoding="utf-8"))
 NUMBERS = {"01-head-front.png": 123, "02-body-front+left.png": 456}
 FIGURES = {
     "front": {"view": "front", "check_only": False, "px": [10, 100, 90, 300]},
@@ -106,7 +107,9 @@ class Gate(unittest.TestCase):
         self.assertIn("Hat, Shoe", self.steps.before_look(["Hat", "Shoe.L"])[0])
         items = ("- Hat: on the head -> Hat, Hat band", "- Shoe: on the foot → Shoe", "- Lace: on the shoe -> Lace.*", "- Print: on the hat -> texture", "- Sock: in the shoe -> left out: hidden by the shoe", "- nothing new")
         self.steps.items.write_text(written(items=items, left=("- Hat, back, 2 px low",)), encoding="utf-8")
-        astray, outline, left = self.steps.before_look(["Hat", "Shoe.L", "Shoe.R", "Lace.001"])
+        astray, unlaid, outline, left = self.steps.before_look(["Hat", "Shoe.L", "Shoe.R", "Lace.001"])
+        self.assertIn("never lay under the lines of the picture: Hat, Hat band, Lace.*, Shoe.", unlaid)
+        self.steps.note(overlay=["Hat", "Hat band", "Shoe.L", "Shoe.R", "Lace.001"])
         self.assertIn("Step 11, outline", outline)
         self.assertIn("Hat band (Hat)", astray)
         self.assertNotIn("Shoe", astray)
@@ -204,6 +207,10 @@ class Gate(unittest.TestCase):
         self.assertIn("02-body-front+left.png", found)
         self.assertNotIn("01-head-front.png", found)
         self.steps.items.write_text(text.replace("- Hat: on the head", "- Hat: on the head -> Hat").replace("- Shoe: on the foot", "- Shoe: on the foot -> Shoe"), encoding="utf-8")
+        self.assertIn("overlay.py", self.steps.next_step())
+        self.steps.note(overlay=["Hat"])
+        self.assertIn("picture: Shoe.", self.steps.next_step())
+        self.steps.note(overlay=["Shoe.L", "Shoe.R"])
         self.assertIn("outline_check.py", self.steps.next_step())
         self.measure()
         self.say()
@@ -285,7 +292,7 @@ class Gate(unittest.TestCase):
         self.assertIn("Steps 8 to 10, sheets", self.steps.next_step())
         self.steps.items.write_text(text.replace("- lock.jpg:", "- lock.jpg: 321"), encoding="utf-8")
         self.assertEqual(self.steps.before_parts(), [])
-        self.assertIn("parts/hair.md", self.steps.next_step())
+        self.assertIn("parts/hair.md", self.steps.next_step().replace("\\", "/"))
         (steps.PICTURES / "cheek.jpg").unlink()
         self.steps.items.write_text(text.replace("- cheek.jpg: 321\n", "").replace("- lock.jpg:", "- lock.jpg: 321"), encoding="utf-8")
         self.assertEqual(self.steps.before_build(), [])
@@ -353,14 +360,78 @@ class Gate(unittest.TestCase):
         self.read()
         run = [sys.executable, str(SCRIPTS / "steps.py"), str(self.study)]
         model = self.root / "model.blend"
-        self.assertIn("not yet", subprocess.check_output(run, text=True))
+        self.assertIn("not yet", subprocess.check_output(run, text=True, encoding="utf-8"))
         model.write_bytes(b"one")
         self.steps.note(delivered=str(model), sha256=steps.fingerprint(model))
-        self.assertIn("is the file that passed", subprocess.check_output(run, text=True))
+        self.assertIn("is the file that passed", subprocess.check_output(run, text=True, encoding="utf-8"))
         model.write_bytes(b"two")
-        self.assertIn("changed after it passed", subprocess.check_output(run, text=True))
+        self.assertIn("changed after it passed", subprocess.check_output(run, text=True, encoding="utf-8"))
         model.unlink()
-        self.assertIn("is gone", subprocess.check_output(run, text=True))
+        self.assertIn("is gone", subprocess.check_output(run, text=True, encoding="utf-8"))
+
+    def overview(self, *options, **env):
+        run = [sys.executable, str(SCRIPTS / "steps.py"), *map(str, options)]
+        return subprocess.run(run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, **env}, check=True).stdout.decode("utf-8")
+
+    def test_names_in_any_language_are_printed(self):
+        self.read()
+        self.steps.items.write_text(written(items=("- Áo dài đỏ: trên thân", "- 髪: on the head")), encoding="utf-8")
+        self.steps.note(head="head.npz", picture="head.png", number=321, explained=None)
+        self.steps.open_head()
+        text = self.steps.items.read_text(encoding="utf-8").replace("## Bald head\nnumber:", "## Bald head\nnumber: 321")
+        for name in ("20", "40", "60", "user"):
+            text = text.replace(f"- {name}:", f"- {name}: seen")
+        self.steps.items.write_text(text, encoding="utf-8")
+        numbers = "".join(f"- {name}: {next(n for n in range(100, 1000) if steps.seal(name, n) == own['seal'])}\n" for name, own in INDEX.items())
+        self.steps.items.write_text(text.replace("## Bald head", f"## {steps.SHEETS}\n{numbers}\n## Bald head"), encoding="utf-8")
+        self.assertIn("first Áo dài đỏ, 髪", self.overview(self.study, PYTHONIOENCODING="cp1252"))
+
+    def test_the_command_holds_the_blender_that_ran(self):
+        program = self.root / "blender.exe"
+        kept, steps.called = steps.called, lambda: ""
+        self.addCleanup(setattr, steps, "called", kept)
+        self.steps.note(blender=str(program))
+        self.assertTrue(self.steps.command("overlay").startswith("blender --background"))
+        program.write_bytes(b"")
+        self.assertIn("blender.exe", self.steps.command("overlay").split(" --background")[0])
+        self.assertNotIn("\\", self.steps.command("overlay", "--out", self.root / "a").split(" --background")[1])
+
+    def test_the_steps_after_the_detailed_model_leave_files(self):
+        project = self.root / "project"
+        project.mkdir()
+        self.assertIn("Next: Step 14", self.overview(project, "--finish"))
+        path = project / steps.FINISH
+        lines = [f"- {number}: x -> not asked: the user asked for HIGH only" for number in steps.AFTER]
+        path.write_text("\n".join(lines), encoding="utf-8")
+        self.assertEqual([one[:7] for one in steps.finish_open(project)], ["Step 22", "Step 23"])
+        path.write_text("\n".join(lines[:-2] + ["- 22: views -> view.png, back.png", "- 23: reopened -> again.json"]), encoding="utf-8")
+        (project / "view.png").write_bytes(b"")
+        found = steps.finish_open(project)
+        self.assertIn("do not exist: back.png", found[0])
+        self.assertNotIn("view.png", found[0])
+        for name in ("back.png", "again.json"):
+            (project / name).write_bytes(b"")
+        self.assertEqual(steps.finish_open(project), [])
+        self.assertIn("Every step is closed", self.overview(project, "--finish"))
+
+    def test_the_overview_goes_on_after_the_handover(self):
+        self.read()
+        model = self.root / "model.blend"
+        model.write_bytes(b"one")
+        self.steps.note(look={}, sha256=steps.fingerprint(model))
+        self.steps.note(delivered=str(model), sha256=steps.fingerprint(model))
+        self.assertTrue(self.steps.passed())
+        self.assertIn("0 of 10 closed", self.overview(self.study))
+        model.write_bytes(b"two")
+        self.assertFalse(self.steps.passed())
+
+    def test_an_open_answer_of_the_user_is_remembered(self):
+        self.read()
+        self.measure()
+        self.say()
+        self.assertEqual(self.steps.unanswered(), [steps.OUTLINE])
+        self.say(user="narrower hem, please")
+        self.assertEqual(self.steps.unanswered(), [])
 
     def test_missing_and_old_studies_are_named(self):
         with self.assertRaisesRegex(ValueError, "holds no study"):

@@ -36,7 +36,7 @@ def blender(script, *args, scene=None, fail=False, limit=240):
         cmd.append(str(scene))
     cmd.extend(["--python-exit-code", "1", "--python", str(script), "--", *map(str, args)])
     proc = subprocess.run(
-        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False, timeout=limit,
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", check=False, timeout=limit,
         env={**os.environ, "SKILL": str(SCRIPTS.parent)},
     )
     if fail != (proc.returncode != 0):
@@ -488,10 +488,14 @@ def test_doll(root):
     compared(place)
     listed = (place / "items.md").read_text(encoding="utf-8")
     said = blender(place / "doll.py", drawing, model)
-    assert "Next: Step 11, outline" in said and "outline_check.py" in said, said
+    assert "Next: Steps 7 to 10, overlay" in said and "overlay.py" in said, said
     saved = digest(model)
     early = measured(root, place, model, "outline-early", only=("--exclude", "^Button$"))
     assert "does not count as step 11" in early and "Button" in early and not steps.Steps(place / "study").notes("outline"), early
+    said = blender(SCRIPTS / "overlay.py", "--study", place / "study", "--exclude", "^Button$", "--out", root / "laid-early", scene=model)
+    assert "under the lines of the picture: Button. One run" in said, said
+    said = blender(SCRIPTS / "overlay.py", "--study", place / "study", "--out", root / "laid", scene=model)
+    assert "Next: Step 11, outline" in said and "outline_check.py" in said, said
     wide = shifted(root, model, "wide", "for v in bpy.data.objects['Dress'].data.vertices:", "    v.co.x *= 1.2")
     said = measured(root, place, wide, "outline-wide")
     assert {p.name for p in (root / "outline-wide").iterdir()} == {"front", "side", "back", "lines.png", "outline.md"}
@@ -581,6 +585,7 @@ def test_doll(root):
     assert "Not yet" in flat and "Step 12, colors" in flat and "--flat" in flat and "Buckle (Belt)" in flat and not (root / "parts-flat").exists(), flat
     assert "hang free" not in seen and "Next: Step 13, look: open these" in seen and "02-face-back.png" not in seen, seen
     assert "MESH PASSES" in said and "- Button: a little large, because the sheet draws a thick line round it" in said and digest(given) == digest(painted), said
+    assert "Next: Step 14, LOW planned" in said and "not answered yet about: Bald head" in said and (place / steps.FINISH).is_file(), said
     assert "Step 7, bald head" in unbuilt and "Still empty: 40" in unbuilt, unbuilt
     assert "Buckle (Belt)" in unbuilt and "`-> object`: Button" in unbuilt and "Step 12" not in unbuilt, unbuilt
     assert "Step 13, outline: front" in unbuilt and "The whole model sits [-4, 0] px off" in unbuilt and "--explain front" in unbuilt, unbuilt

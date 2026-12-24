@@ -1,8 +1,37 @@
 # Reference and review tools
 
-Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell and a `blender` executable.
+Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell.
 
 For a sheet with front and side views start with [Read the picture](outline.md) and [Sculpt the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py`, `shape_kit.py` and `overlay.py`. The tools below measure, compare and review whatever the model was built with.
+
+## Run the tools
+
+The examples call `blender` and `python3`. Neither name exists on every machine, and a command that does not start is no reason to skip its step.
+
+| Problem | Do this |
+| --- | --- |
+| `blender` is not found | Look for the program, such as `C:/Program Files/Blender Foundation/*/blender.exe` or `/Applications/Blender.app/Contents/MacOS/Blender`, and call it by its full path. In bash `blender() { "/full/path/to/blender" "$@"; }` keeps every example as it is. The commands that the tools print already hold the path that last worked |
+| `python3` is not found | `python` or `py` on Windows. Without any, `blender --background --factory-startup --python "$SKILL/scripts/steps.py" -- study` |
+| PowerShell | The functions, `$PWD/name` in bash quoting and `\` line ends are POSIX. Use Git Bash, or write the command on one line. A quoted program path needs `& ` in front |
+
+## What each script does
+
+- `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame, draws the lines of every view and writes the close-ups.
+- `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.
+- `scripts/trace_sheet.py` lays the curves you typed over the picture, pulls them onto the drawn lines beside them and shows them enlarged. Use it for the face and for any other curve worth checking before it is built.
+- `scripts/proportions.py` lays an average drawn skull and body over the sheet for what hair and clothes hide, and writes the lines as numbers.
+- `scripts/shape_kit.py` is the import for a character script: quad heads, locks, tubes, cloth, plates, trim, materials and saving.
+- `scripts/head_check.py` sets the bald head beside a human head at five angles and beside every angled picture you were given, and measures the skull and the cheek.
+- `scripts/overlay.py` shows the reference, the model and the lines of the picture over the model, plus the model from its turned sides.
+- `scripts/outline_check.py` measures the outline of the whole figure in every view, draws it over the sheet and writes both edges at every height as a table.
+- `scripts/part_check.py` sets every area of the finished model beside the same area of the sheet, opens a line for each item and names parts that hang free.
+- `scripts/deliver.py` checks the finished model against its study and writes the file to hand over.
+- `scripts/blender_review.py` inspects a scene without saving it: edge flow and crossing shells with a pass or a fail, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
+- `scripts/silhouette_check.py` looks into one view alone, also without a study, and tells a framing error from a shape error.
+- `scripts/project_colors.py` projects the colors of the reference views onto the finished model.
+- `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download.
+- `scripts/bend_check.py` compares how a detailed and a light mesh hold their shape at bent joints. `scripts/quad_loops.py` builds quad rings, capped orbs and tubes with predictable face counts.
+- `scripts/reference_stage.py` builds an editable Blender reference stage from recorded landmarks. `scripts/view_checks.py` reserves frame ranges of footage and scores contour samples.
 
 ## See which steps are done
 
@@ -19,6 +48,7 @@ Step 6   curves     front 5, left 5, back 0
 Step 7   sheets     9 of 9 opened
 Step 7   bald head  checked beside the human head
 Step 8   parts      41 of 58 items built
+Step 8   overlay    every built part was laid under the picture
 Step 11  outline    not measured
 Step 11  leftovers  3 open of 9
 Step 13  look       not yet
@@ -27,7 +57,11 @@ Next, steps 8 to 10: 17 items in items.md name no object yet, first Bang, Side l
 Open again before you type their numbers: study/01-head-front.png, study/03-body-front.png
 ```
 
-`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
+`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. The outline of the whole figure waits until every object named in `items.md` was in a file that `overlay.py` opened. One run covers every part in the file, a figure in perspective is not asked.
+
+After `READY` the same command goes on with steps 14 to 23 in `finish.md`, beside `items.md`. A line is closed by the files behind it, which have to exist, or by `not asked: why` for steps 14 to 21. For an existing model without a study, `python3 "$SKILL/scripts/steps.py" PROJECT --finish` keeps the same list in the folder of the project.
+
+To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
 
 ## Set the bald head beside a human one
 

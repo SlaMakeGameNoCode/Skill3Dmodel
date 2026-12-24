@@ -245,6 +245,7 @@ def main():
     print(json.dumps({"shared_landmarks_differ_by": marks, "notes": notes}, ensure_ascii=False))
     print(f"Check that the red line runs around the whole figure in {', '.join(f'outline-{view.name}.png' for view in views)}.")
     steps = Steps(args.out)
+    steps.note(blender=Path(bpy.app.binary_path).as_posix())
     steps.open_list()
     print(f"Then finish these steps. The parts can be built after them:\n{numbered(steps.before_build())}")
 

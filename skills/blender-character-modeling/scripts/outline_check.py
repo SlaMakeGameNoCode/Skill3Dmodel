@@ -110,7 +110,7 @@ def main():
     objects, _ = select_objects(scene, args)
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
-    waiting = steps.before_build() + steps.parts_open([obj.name for obj in objects])
+    waiting = steps.before_build() + steps.parts_open([obj.name for obj in objects]) + steps.unlaid()
     if args.exclude_modifier:
         suppress_modifiers(objects, args.exclude_modifier)
     args.out.mkdir(parents=True)

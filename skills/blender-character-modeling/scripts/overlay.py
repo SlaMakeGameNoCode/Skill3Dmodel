@@ -227,7 +227,9 @@ def main():
     args.out.mkdir(parents=True)
     print("Open every picture: " + ", ".join(str(args.out / name) for name in show(selected, views, args.out, args.close, curves)))
     if not args.finished:
-        print(Steps(args.study).next_step())
+        steps = Steps(args.study)
+        steps.note(overlay=[obj.name for obj in selected])
+        print(steps.next_step())
 
 
 if __name__ == "__main__":

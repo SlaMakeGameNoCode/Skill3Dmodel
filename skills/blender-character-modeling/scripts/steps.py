@@ -3,6 +3,8 @@ import hashlib
 import json
 import re
 import shlex
+import shutil
+import sys
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -18,6 +20,25 @@ HEAD = "Bald head"
 OUTLINE = "Outline"
 LOOK = "Look "
 REST = "the rest"
+FINISH = "finish.md"
+AFTER = {
+    14: ("LOW planned, triangles per part", "low-poly-optimization.md"),
+    15: ("quad topology built", "game-mesh.md"),
+    16: ("cage checked beside HIGH", "game-mesh.md"),
+    17: ("bent at the joints", "game-mesh.md"),
+    18: ("normals", "game-surface.md"),
+    19: ("UVs", "surfacing-and-delivery.md"),
+    20: ("delivery triangles", "game-surface.md"),
+    21: ("texture, bake and shading", "surfacing-and-delivery.md"),
+    22: ("final views compared with the design", "surfacing-and-delivery.md"),
+    23: ("saved file reopened, exports imported again", "surfacing-and-delivery.md"),
+}
+ALWAYS = 22, 23
+FINISH_TEXT = """# Steps 14 to 23
+
+End a line with `-> ` and the files the step left, such as a picture, a report or a .blend, with paths from this folder. A step the user did not ask for ends with `-> not asked: ` and what they did ask for. Steps 22 and 23 always leave a file.
+
+"""
 LOOKS = "20", "40", "60", "user"
 PAGES = "hair", "body", "hands-feet", "clothes"
 HEAD_LINES = f"\n## {HEAD}\nnumber:\n" + "".join(f"- {name}:\n" for name in LOOKS)
@@ -68,6 +89,34 @@ def listed(names, most=6, between=", "):
 
 def carried(name, objects):
     return any(fnmatchcase(own, name) for obj in objects for own in (obj, re.sub(r"\.[LR]$", "", obj)))
+
+
+def called():
+    if shutil.which("blender"):
+        return "blender"
+    path = getattr(getattr(sys.modules.get("bpy"), "app", None), "binary_path", "")
+    return Path(path).as_posix() if path else ""
+
+
+def finish_open(folder):
+    path = Path(folder).resolve() / FINISH
+    if not path.is_file():
+        path.write_text(FINISH_TEXT + "".join(f"- {number}: {what}\n" for number, (what, _) in AFTER.items()), encoding="utf-8")
+    made = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if found := re.match(r"[-*]\s+(\d+)\b(.*)", line):
+            made[int(found[1])] = found[2].replace("→", "->").partition("->")[2].strip()
+    waiting = []
+    for number, (what, page) in AFTER.items():
+        said, start = made.get(number, ""), f"Step {number}, {what}"
+        if re.match(r"not asked:\s*\S", said, re.IGNORECASE) and number not in ALWAYS:
+            continue
+        names = [name.strip().strip("`") for name in said.split(",") if name.strip()]
+        lost = [name for name in names if not (path.parent / name).is_file()]
+        if not names or lost:
+            why = f"{path} names files that do not exist: {listed(lost)}" if lost else f"read {BUNDLED / page}, do it, and write behind {number} in {path} the files it left"
+            waiting.append(f"{start}: {why}" + ("" if number in ALWAYS or lost else ", or `not asked: ` and what the user did ask for"))
+    return waiting
 
 
 class Steps:
@@ -219,11 +268,13 @@ class Steps:
         return [max(names, key=lambda name: (values[name], not self.study["figures"][name]["check_only"])) for names in groups.values()]
 
     def command(self, script, *options, scene=()):
-        words = ["blender", "--background", "--factory-startup", "--disable-autoexec", *scene, "--python-exit-code", "1", "--python"]
-        return shlex.join([*words, str(SCRIPTS / f"{script}.py"), "--", "--study", str(self.folder), *map(str, options)])
+        noted = [entry["blender"] for entry in self.notes("blender") if Path(entry["blender"]).is_file()]
+        words = [called() or (noted or ["blender"])[-1], "--background", "--factory-startup", "--disable-autoexec", *scene, "--python-exit-code", "1", "--python"]
+        plain = [option.as_posix() if isinstance(option, Path) else str(option) for option in options]
+        return shlex.join([*words, (SCRIPTS / f"{script}.py").as_posix(), "--", "--study", self.folder.as_posix(), *plain])
 
     def on_model(self, script, *options, model="HEAD.blend"):
-        return self.command(script, *options, scene=(str(model),))
+        return self.command(script, *options, scene=(model.as_posix() if isinstance(model, Path) else model,))
 
     def pictures(self, *kinds):
         return [str(self.folder / name) for name in self.study["close_ups"] if any(f"-{kind}-" in name for kind in kinds)]
@@ -247,7 +298,7 @@ class Steps:
         if waiting:
             how = listed([str(BUNDLED / f"parts/{page}.md") for page in PAGES])
             return f"Next, steps 8 to 10: {len(waiting)} items in {self.items} name no object yet, first {listed(waiting)}.\nOpen again before you type their numbers: {listed(where, 4)}\nHow each part is done, with pictures: {how}"
-        reasons = self.outline_open()
+        reasons = self.unlaid() + self.outline_open()
         if reasons:
             return f"Next: {reasons[0]}"
         left = [text for text, made in read_items(self.items).get(LEFTOVERS, {"items": []})["items"] if not made]
@@ -256,6 +307,9 @@ class Steps:
         if not self.notes("look"):
             run = self.on_model("part_check", "--out", self.folder.parent / "parts-01", model="COLORED.blend")
             return f"Next, steps 12 and 13: project the colors, set every part of the colored build beside the sheet with part_check.py, then run deliver.py. Run: {run}"
+        if self.passed():
+            waiting = finish_open(self.items.parent)
+            return f"Next: {waiting[0]}" if waiting else "Every step is closed. Write the handoff, with what stays different and what was not asked for"
         reasons = self.before_handover()
         return f"Next: {reasons[0]}" if reasons else "Next, step 13: run deliver.py on the build you looked at. After any change to it run part_check.py on the new one first"
 
@@ -326,6 +380,20 @@ class Steps:
             )
         return reasons
 
+    def unlaid(self):
+        if all(figure.get("perspective") for figure in self.study["figures"].values()):
+            return []
+        laid = {name for entry in self.notes("overlay") for name in entry["overlay"]}
+        made = [made for own in self.seen().values() for text, made in own["items"] if not repeats(text) and not re.match(r"texture\b|left out:", made, re.IGNORECASE)]
+        names = sorted({name.strip() for one in made for name in one.split(",") if name.strip() and not carried(name.strip(), laid)})
+        if not names:
+            return []
+        run = self.on_model("overlay", "--out", self.folder.parent / "look-01", model="FIGURE.blend")
+        return [
+            f"Steps 7 to 10, overlay: these parts never lay under the lines of the picture: {listed(names, 40)}. "
+            f"One run covers every part in the file. Open its pictures, the turned sides too, and correct the numbers you typed. Run: {run}"
+        ]
+
     def outline_open(self):
         if all(figure.get("perspective") for figure in self.study["figures"].values()):
             return []
@@ -361,11 +429,23 @@ class Steps:
         return reasons
 
     def before_look(self, objects):
-        reasons, sections = self.before_build() + self.parts_open(objects) + self.outline_open(), read_items(self.items)
+        reasons, sections = self.before_build() + self.parts_open(objects) + self.unlaid() + self.outline_open(), read_items(self.items)
         left = [text for text, made in sections.get(LEFTOVERS, {"items": []})["items"] if not made]
         if left:
             reasons.append(f"Step 11, leftovers: settle these and end their lines in {self.items} with `-> what you did`: {listed(left, 40)}")
         return reasons
+
+    def unanswered(self):
+        sections = read_items(self.items)
+        said = {name: text.partition(":")[2].strip() or made for name in (HEAD, OUTLINE) for text, made in sections.get(name, {"items": []})["items"] if text.partition(":")[0].strip() == "user"}
+        return [name for name, text in said.items() if "no answer yet" in text.lower()]
+
+    def passed(self):
+        given, look = self.notes("delivered"), self.notes("look")
+        if not given or not look or given[-1]["sha256"] != look[-1]["sha256"]:
+            return False
+        path = Path(given[-1]["delivered"])
+        return path.is_file() and fingerprint(path) == given[-1]["sha256"]
 
     def set_aside(self):
         found = [item for own in self.seen().values() for item in own["items"]]
@@ -399,6 +479,7 @@ class Steps:
             f"Step 7   sheets     {wanted - len(self.unopened(7, 8, 9, 10))} of {wanted} opened",
             f"Step 7   bald head  {'not checked' if not self.notes('head') else 'answers missing in items.md' if self.before_hair() else 'checked beside the human head'}",
             f"Step 8   parts      {sum(bool(made) for _, made in items)} of {len(items)} items built",
+            f"Step 8   overlay    {'parts missing' if self.unlaid() else 'every built part was laid under the picture' if self.notes('overlay') else 'not yet'}",
             f"Step 11  outline    {self.outline_so_far()}",
             f"Step 11  leftovers  {sum(not made for made in left)} open of {len(left)}",
             f"Step 13  look       {self.look_so_far()}",
@@ -408,7 +489,10 @@ class Steps:
             return [*lines, "Step 13  delivery   not yet"]
         path = Path(given[-1]["delivered"])
         state = "is gone" if not path.is_file() else "is the file that passed" if fingerprint(path) == given[-1]["sha256"] else "changed after it passed"
-        return [*lines, f"Step 13  delivery   {path} {state}"]
+        lines.append(f"Step 13  delivery   {path} {state}")
+        if self.passed():
+            lines.append(f"Step 14+ finish     {len(AFTER) - len(finish_open(self.items.parent))} of {len(AFTER)} closed in {self.items.parent / FINISH}")
+        return lines
 
 
 def fingerprint(path):
@@ -432,8 +516,18 @@ def require(folder):
 
 def main():
     p = argparse.ArgumentParser(description="Show which steps of a character are done and what comes next. Runs with plain Python 3.")
-    p.add_argument("study", type=Path, help="Directory written by study_sheet.py")
-    steps = Steps(p.parse_args().study)
+    p.add_argument("study", type=Path, help="Directory written by study_sheet.py. With --finish the folder of the project")
+    p.add_argument("--finish", action="store_true", help="An existing model without a study: keep steps 14 to 23 in finish.md of this folder")
+    args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+    if args.finish:
+        if not args.study.is_dir():
+            p.error(f"{args.study} is no folder")
+        waiting = finish_open(args.study)
+        print(f"{len(AFTER) - len(waiting)} of {len(AFTER)} steps closed\n" + (f"Next: {waiting[0]}" if waiting else "Every step is closed. Write the handoff"))
+        return
+    steps = Steps(args.study)
     print("\n".join(steps.summary()))
     reasons = steps.before_build()
     print(f"Before the first part is built:\n{numbered(reasons)}" if reasons else steps.next_step())
