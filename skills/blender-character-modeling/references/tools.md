@@ -86,7 +86,20 @@ To compare a model that was not built from the study, such as one you were asked
 | Geometry was built and there is neither a study nor a `finish.md` | Asks once for step 1 |
 | The user asked for a stopping point, a question or something else | The agent says so and stops. It is asked at most once per state of the work, and never while a task runs in the background |
 
-Claude Code may announce the reminder as a stop hook problem. Nothing is broken then. The hook runs only when the skill was loaded as a skill, not when an agent was told to read the file `SKILL.md`. Other agents have no such hook. There the tools alone hold the order, and `progress.md` shows where the character stands.
+Claude Code may announce the reminder as a stop hook problem. Nothing is broken then. The hook runs only when the skill was loaded as a skill, not when an agent was told to read the file `SKILL.md`.
+
+Codex takes no hooks from a skill. The user can add the same check to `~/.codex/hooks.json` and approve it once with `/hooks`. This changes their settings, so leave it to them. `--every-session` keeps it quiet in sessions that never opened the skill:
+
+```json
+{"hooks": {"Stop": [{"hooks": [{
+  "type": "command",
+  "command": "python3 ~/.codex/skills/blender-character-modeling/scripts/stop_check.py --every-session",
+  "commandWindows": "python C:/Users/NAME/.codex/skills/blender-character-modeling/scripts/stop_check.py --every-session",
+  "timeout": 60
+}]}]}}
+```
+
+Without a hook the tools alone hold the order, and `progress.md` shows where the character stands.
 
 ## Set the bald head beside a human one
 

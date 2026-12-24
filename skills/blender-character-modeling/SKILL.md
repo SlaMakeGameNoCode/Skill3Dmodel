@@ -22,7 +22,7 @@ This file is a map, not something to work from by memory. For a new character re
 3. **Do that one step** and leave its trace, the last column of the table.
 4. **Ask again.** A step is closed when its trace is there, not when you remember doing it.
 
-**Look at every picture whole.** The tools hide a code of five characters in each picture they make, at another place every time, and ask for it in `items.md`. The code is no aim of its own. It shows that somebody looked, so read the picture for the figure and pick the code up on the way. Cutting codes out of many pictures at once skips the step.
+**Look at every picture whole.** The tools hide a code of five characters in each picture they make, at another place every time, and ask for it in `items.md`. The code is no aim of its own. It shows that somebody looked, so read the picture for the figure and pick the code up on the way. Open the pictures one by one: codes cut out of many at once skip the step, and a contact sheet shrinks every picture below what you have to see in it.
 
 In Claude Code a check runs whenever you end a turn. While a step is open it sends you back to it once, and if you stop all the same it tells the user which step is open.
 

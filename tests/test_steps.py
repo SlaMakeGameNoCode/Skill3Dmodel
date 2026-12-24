@@ -589,12 +589,12 @@ class Gate(unittest.TestCase):
         self.say(user="narrower hem, please")
         self.assertEqual(self.steps.unanswered(), [])
 
-    def stop(self, *said, answer="Done.", began="2026-01-01T00:00:00Z", **given):
+    def stop(self, *said, answer="Done.", began="2026-01-01T00:00:00Z", options=(), **given):
         page = self.root / "session.jsonl"
         lines = [{"type": "user", "timestamp": began, "message": {"content": "Make her"}}, *said]
         page.write_text("\n".join(json.dumps(line, ensure_ascii=False, separators=(",", ":")) for line in lines), encoding="utf-8")
         text = json.dumps({"session_id": "a-1", "transcript_path": str(page), "last_assistant_message": answer, "background_tasks": [], **given})
-        run = subprocess.run([sys.executable, str(SCRIPTS / "stop_check.py")], input=text.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, "TMPDIR": str(self.root)})
+        run = subprocess.run([sys.executable, str(SCRIPTS / "stop_check.py"), *options], input=text.encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE, env={**os.environ, "TMPDIR": str(self.root)})
         self.assertEqual((run.returncode, run.stderr), (0, b""))
         return json.loads(run.stdout) if run.stdout else None
 
@@ -625,6 +625,17 @@ class Gate(unittest.TestCase):
         self.assertIn("without the study", self.stop(built, session_id="c-3")["systemMessage"])
         self.assertIsNone(self.stop(built, session_id="c-3"))
         self.assertIsNone(self.stop(transcript_path=str(self.root / "nowhere.jsonl")))
+        self.assertIsNone(self.stop(transcript_path=None))
+
+    def test_one_hook_for_every_session_leaves_other_work_alone(self):
+        call = lambda text: {"type": "response_item", "payload": {"type": "function_call", "arguments": json.dumps({"command": text})}}
+        built = call("bpy.ops.wm.save_as_mainfile(filepath='crate.blend')")
+        self.assertIsNone(self.stop(built, session_id="d-4", options=("--every-session",)))
+        opened = call("cat ~/.codex/skills/blender-character-modeling/SKILL.md")
+        self.assertIn("no study stands behind it", self.stop(opened, built, session_id="e-5", options=("--every-session",))["reason"])
+        self.read()
+        shown = {"type": "response_item", "payload": {"type": "function_call_output", "output": json.dumps({"output": self.steps.closing() + "\n"})}}
+        self.assertIn("Step 7, bald head", self.stop(shown, session_id="f-6", options=("--every-session",))["reason"])
 
     def test_the_answer_gives_the_user_the_handover(self):
         self.read()

@@ -60,7 +60,7 @@ A written order alone did not hold: twice an agent read the steps, skipped the s
 - **Codes in the pictures.** Every picture a step asks for hides five characters, at another place each time. An agent that did not look has nothing to write.
 - **Pink frames.** The tool compares sheet and model itself and frames every place where color or outline differ. The agent has to say what it sees there. In that earlier model it finds 37 such places.
 - **Reasons that count.** A difference stays only after a correction, when two views of the sheet contradict each other, or when you said so. "Simplified" is refused.
-- **No quiet end.** In Claude Code a check runs when the agent ends its turn. It sends the agent back to the open step, and if it stops all the same, the check tells you which step is open. It belongs to the skill, changes no settings and is gone with the session. In Codex the tools alone hold the order.
+- **No quiet end.** In Claude Code a check runs when the agent ends its turn. It sends the agent back to the open step, and if it stops all the same, the check tells you which step is open. It belongs to the skill, changes no settings and is gone with the session. In Codex you switch the same check on [once by hand](skills/blender-character-modeling/references/tools.md#when-a-turn-ends).
 - **You see what is left.** `deliver.py` writes `handover.md` and `differences.png`: the places that still differ, sheet and model side by side, and what was left out. `progress.md` lists every run with its time.
 
 What no tool can check is whether an answer is true. A faint stain is below what can be measured, and an agent with full rights on a machine could forge files. Look at `differences.png` and turn the model once yourself.

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from steps import FINISH, SCRIPTS, Steps, finish_open
 
 PLACE = re.compile(r'(Study|Finish): ((?:[A-Za-z]:)?/[^"\\\n]+)')
+CALL = re.compile(r'"(?:tool_use|function_call|custom_tool_call|local_shell_call)"')
 BUILT = re.compile(r"bpy\.ops\.wm\.save_\w*mainfile|\.from_pydata\(|bmesh\.new\(|primitive_\w+_add")
 BEGAN = re.compile(r'"timestamp":\s*"([^"]+)"')
 LET_GO = (
@@ -19,7 +20,7 @@ LET_GO = (
 
 
 def read(path):
-    places, built, began = {}, False, None
+    places, built, used, began = {}, False, False, None
     with Path(path).expanduser().open(encoding="utf-8", errors="replace") as fp:
         for line in fp:
             if began is None and (found := BEGAN.search(line)):
@@ -27,8 +28,9 @@ def read(path):
             for place in PLACE.findall(line):
                 places.pop(place, None)
                 places[place] = True
-            built = built or ('"tool_use"' in line and bool(BUILT.search(line)))
-    return list(places), built, began or 0.0
+            if CALL.search(line):
+                built, used = built or bool(BUILT.search(line)), used or SCRIPTS.parent.name in line
+    return list(places), built, used, began or 0.0
 
 
 class Project:
@@ -87,9 +89,12 @@ def asked_of(found, built, answer):
 
 def main():
     given = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace"))
-    if given.get("background_tasks") or not Path(given["transcript_path"]).expanduser().is_file():
+    page = given.get("transcript_path")
+    if given.get("background_tasks") or not page or not Path(page).expanduser().is_file():
         return
-    places, built, began = read(given["transcript_path"])
+    places, built, used, began = read(page)
+    if "--every-session" in sys.argv and not used:
+        built = False
     found = projects(places, began)
     memory = Path(tempfile.gettempdir()) / f"blender-character-{re.sub(r'[^0-9A-Za-z-]', '', given['session_id'])}.json"
     before = json.loads(memory.read_text(encoding="utf-8")) if memory.is_file() else {}
