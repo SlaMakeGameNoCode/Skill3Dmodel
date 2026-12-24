@@ -20,11 +20,12 @@ Every step of a new character leaves a trace in the study folder or in `items.md
 | --- | --- |
 | `shape_kit.Figure`, `overlay.py`, `silhouette_check.py` | Every close-up is opened and listed, the rows are read and the curves of the face are traced, each from the front and from the side. The bold [pictures](references/pictures.md) of step 7 are opened |
 | `Figure.save`, for hair and everything after it | The bald head stood beside the bundled human head at five angles, its skull and cheek passed, and `items.md` says what differs and what the user said. The bold pictures of steps 8 to 10 are opened |
-| `part_check.py`, which sets every part beside the sheet | Every item names the object that carries it, the leftover list is settled and the colors of the sheet are on the model |
+| `part_check.py`, which sets every part beside the sheet | Every item names the object that carries it, `outline_check.py` has measured the whole figure in every view and `items.md` says what you changed and what the user said, the leftover list is settled and the colors of the sheet are on the model |
 | `deliver.py` | Every item was compared with the sheet on this very build and is the same or stays different for a reason you wrote, no part hangs free, the head is the one that was checked, the mesh passes and the outline fits in every view |
 
 - **Between the gates nothing is scored.** They ask whether a step is done, so a part still takes one or two nudges. The skull and the cheek of the bald head are the exceptions, because the sheet does not show them.
 - **Every tool ends with `Next`**: the open step, and the pictures to open again for it. Open them before you type the numbers. Pictures are the first thing a long session loses.
+- **Write the report as you go.** After every step add to a report in the user's project what was done, the numbers you read, the files it made and what is still off, with the time from `date`. The user checks a number there before it is built on, and you find your way back after a context summary.
 - **The delivered file is the one `deliver.py` wrote.** Hand over that path and quote its `READY` lines.
 - `python3 scripts/steps.py study` prints what is done and what comes next. Run it when you resume work and when the user asks how far you are.
 
@@ -42,7 +43,7 @@ Match the user's language. Build the actual asset when asked to model.
 ## Phase 1 — Study the picture
 
 1. **Identify the subject and output.** Distinguish design, style and topology references. Resolve the pose and whether the user needs a still, an editable model or a deformable asset. Identify what must survive, such as a rig, shape keys or painted UVs. Use reversible assumptions for unspecified details and disclose them at delivery.
-2. **Protect inputs.** Work in a new file and give every attempt its own name. Preserve source meshes, transforms, materials, UVs and rig.
+2. **Protect inputs.** Work in a new file and give every attempt its own name. Preserve source meshes, transforms, materials, UVs and rig. When you or the user can generate pictures, get the [bare figure and the bald head](references/outline.md#two-pictures-worth-asking-for) drawn on the same frame now. They replace the guesses under hair and clothes.
 3. **List every picture you were given** in `views.json`, also a concept, a pose or a three-quarter view. Those show the cheek, which no front or side view does. Then **look at every area enlarged 4 to 7 times**, from head to sole, front first, then side, then back, hands and shoes on their own. Open every close-up of the study and write into `items.md` the number printed above it and each item you see: what it is, how it is attached, what lies under it.
 4. **Read the numbers.** Hold all views to one center line, top and ground. Then print the picture row by row as text, from which column to which column it is hair, skin or cloth, and read the plain color of every item.
 
@@ -51,7 +52,7 @@ The study is done when `steps.py` shows every close-up listed and the rows read,
 ## Phase 2 — Outline every item
 
 5. **Find the lines of every item.** The study has already drawn them over the picture in every view, the outer contour in red and all inner lines in blue. Go through the list in one order: outer contour, face, hair, body, clothes, accessories. Eyes, irises, lashes, brows, nose, lips and ears come before any lock of hair. Where a line is missing or broken, read its points off the enlarged picture and write them beside the item.
-6. **Draw the curves of the face**, the only ones a building function needs before the first part. Compare them with the enlarged picture. For the skull, an ear or a nape that hair covers, [lay an average drawn head over the sheet](references/proportions.md) and take its lines.
+6. **Draw the curves of the face**, the only ones a building function needs before the first part. Compare them with the enlarged picture. For the skull, an ear or a nape that hair covers, take the lines of the bald head you had drawn, or [lay an average drawn head over the sheet](references/proportions.md).
 
 This phase is done when every item on the list has been found in the line pictures or has its points written down, and the curves of the face lie on the face. Show the user the line pictures before you build.
 
@@ -65,7 +66,7 @@ Work from the inside out, because hair needs the skull under it and cloth needs 
 8. **Hair.** A shell around the skull first, then locks laid on it from root to tip.
 9. **Hands, arms, legs.** Hands come from the [parametric body](references/parametric-body.md) or an existing quad hand, scaled to the measured length. Where clothes hide the hips, build the [trunk](references/proportions.md#body) first and run the legs up into it.
 10. **Clothes, from the skin outward**, one part per layer, then shoes, trim and accessories.
-11. **Whole figure.** Set it beside the reference in every view and turn it to the four three-quarter sides that the picture leaves out. Show the user. Add what you see to `Leftovers` in `items.md`, then settle the list in one pass over all parts, the silhouette and the face first, the mesh last.
+11. **Whole figure.** As soon as every part stands, [measure its outline](references/build-parts.md#measure-the-whole-figure) with `outline_check.py`: the outline of the sheet in red and yours in blue over every view, and a table of both edges at 90 heights. Show the user that picture, correct the numbers it proves wrong and run it again. Then turn the figure to the four three-quarter sides that the picture leaves out. Add what you see to `Leftovers` in `items.md`, then settle the list in one pass over all parts, the silhouette and the face first, the mesh last.
 12. **Colors and folds.** Flat colors from the picture, light that turns with the camera, then folds and shading projected from the reference onto the cloth.
 13. **Every part beside the sheet, then the final check of HIGH.** Run `part_check.py` on the colored build. It [sets every area next to the sheet](references/build-parts.md#set-every-part-beside-the-sheet), enlarged: hair from the front and the back, face, hands, back of the coat, skirt, bag, shoes. Open each picture and write item by item what differs. Correct all of it in one build, look again at the pictures that changed, and give what stays a reason. Then run [`deliver.py`](references/tools.md#hand-over-the-model) on that build. It audits the [mesh](references/sculpt-and-deformation.md#close-and-join-a-quad-cage), measures the outline in every view and writes the file to hand over once all of it holds.
 
@@ -113,13 +114,14 @@ Resolve paths relative to this skill's directory, and give the commands absolute
 - `scripts/shape_kit.py` is the import for a character script: quad heads, locks, tubes, cloth, plates, trim, materials and saving.
 - `scripts/head_check.py` sets the bald head beside a human head at five angles and beside every angled picture you were given, and measures the skull and the cheek.
 - `scripts/overlay.py` shows the reference, the model and the lines of the picture over the model, plus the model from its turned sides.
+- `scripts/outline_check.py` measures the outline of the whole figure in every view, draws it over the sheet and writes both edges at every height as a table.
 - `scripts/part_check.py` sets every area of the finished model beside the same area of the sheet, opens a line for each item and names parts that hang free.
 - `scripts/deliver.py` checks the finished model against its study and writes the file to hand over.
 
 The [tool guide](references/tools.md) gives commands, input formats and limitations of the others.
 
 - `scripts/blender_review.py` inspects a scene without saving it: edge flow and crossing shells with a pass or a fail, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
-- `scripts/silhouette_check.py` compares one side of the model with a reference image in its own pixels and tells a framing error from a shape error.
+- `scripts/silhouette_check.py` looks into one view alone, also without a study, and tells a framing error from a shape error.
 - `scripts/project_colors.py` projects the colors of the reference views onto the finished model.
 - `scripts/parametric_body.py` generates a quad body, or its hands, feet, arms and legs, from measured lengths, with joint centers and an optional rig. It needs a 75 MiB download.
 - `scripts/bend_check.py` compares how a detailed and a light mesh hold their shape at bent joints. `scripts/quad_loops.py` builds quad rings, capped orbs and tubes with predictable face counts.

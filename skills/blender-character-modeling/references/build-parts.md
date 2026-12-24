@@ -45,6 +45,26 @@ Open [its pictures](pictures.md) first and read the page beside them.
 
 Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. With the rows of every part read and the head standing, you can also type all other parts before the next build and take the leftovers from its overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the head check, then the overlay and the wireframe after the hair and for the whole figure, and keep building while they look.
 
+## Measure the whole figure
+
+Do this on the first build that holds every part, before any detail. The eye passes a jacket that is 5 pixels too deep and a skull that runs to a point. The two lines do not.
+
+```bash
+on build-05.blend outline_check --study "$PWD/study" --out "$PWD/outline-01"
+```
+
+Open `lines.png`, sheet in red and model in blue. Under `Outline` in `items.md` copy the number printed above it, write for every view where the lines part and which numbers you changed for it, and behind `user:` what the user said to the picture. `outline.md` has the edges at every height in the units you type, and how far the model stands out on each side.
+
+| You see | Change |
+| --- | --- |
+| The middle of trunk and legs is off by the same amount | `axis_x` of that view, then study and measure again |
+| Trunk and legs are off in opposite directions | Nothing on the model. [The sheet has two axes](outline.md#when-two-views-disagree) |
+| `Out` is positive or negative over a run of heights | The rows of that part there. Subtract what lies on top first: a strap, a zipper, the ink line |
+| Blue on one side and red on the other, such as a bag | The views contradict each other. Follow the front and tell the user |
+| The red line runs through the figure or bridges a gap | The mask is wrong, not the model: `solid` or `gaps` in `views.json` |
+
+Correct everything it proves wrong in one build and measure that one. It is not a score to climb: once the lines run together apart from contradictions of the sheet, go on.
+
 ## The leftover list
 
 ![Sheet, model, lines over the model, turned sides](pictures/11-whole-figure.jpg)
@@ -181,6 +201,8 @@ Set each one on the part that carries it. Thin flat pieces such as a guard or a 
 
 - Take flat colors from the measured rows. Every view of a sheet is lit alike, so light the scene from the camera.
 - Project folds and soft shading from the reference onto the cloth and skin with [`project_colors.py`](tools.md#project-the-reference-colors). Trim, metal and eyes keep their own materials, because small shapes blur when projected.
+- **Two flat tones** need the shading as a shape, not as a picture. Sort every pixel of a cloth into lit or shade by the nearer of its two measured colors, fill ink and whatever covers the cloth from the nearest sorted pixel, and project that map at four times the size of the sheet. The two colors stay flat and the edge stays crisp. Clear the shade that belongs to an item which sits elsewhere on your model, such as the strip along a strap.
+- Type stripes, seams and prints as polygons with their own ink line. Projected, their outline comes back as a row of dashes.
 - Project after the loops are final. A changed mesh has new UVs and needs the projection again.
 
 ## Set every part beside the sheet

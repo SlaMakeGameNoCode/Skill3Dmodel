@@ -106,12 +106,15 @@ class Gate(unittest.TestCase):
         self.assertIn("Hat, Shoe", self.steps.before_look(["Hat", "Shoe.L"])[0])
         items = ("- Hat: on the head -> Hat, Hat band", "- Shoe: on the foot → Shoe", "- Lace: on the shoe -> Lace.*", "- Print: on the hat -> texture", "- Sock: in the shoe -> left out: hidden by the shoe", "- nothing new")
         self.steps.items.write_text(written(items=items, left=("- Hat, back, 2 px low",)), encoding="utf-8")
-        astray, left = self.steps.before_look(["Hat", "Shoe.L", "Shoe.R", "Lace.001"])
+        astray, outline, left = self.steps.before_look(["Hat", "Shoe.L", "Shoe.R", "Lace.001"])
+        self.assertIn("Step 11, outline", outline)
         self.assertIn("Hat band (Hat)", astray)
         self.assertNotIn("Shoe", astray)
         self.assertIn("Hat, back, 2 px low", left)
         self.assertEqual(self.steps.set_aside(), {"Sock": "hidden by the shoe"})
         self.steps.items.write_text(written(items=items, left=("- Hat, back, 2 px low -> raised",)), encoding="utf-8")
+        self.measure()
+        self.say()
         self.assertEqual(self.steps.before_look(["Hat", "Hat band", "Shoe.L", "Lace.001"]), [])
 
     def test_the_hair_waits_for_the_bald_head(self):
@@ -153,7 +156,39 @@ class Gate(unittest.TestCase):
         self.steps.open_head()
         self.assertEqual(list(self.steps.seen()), list(NUMBERS))
         self.assertIn("Hat, Shoe", self.steps.before_look(["Hat"])[0])
-        self.assertNotIn("20", self.steps.before_look(["Hat"])[0])
+        self.assertNotIn("20", self.steps.before_look(["Hat"])[0].rpartition("object`: ")[2])
+
+    def measure(self, number=555, **overlap):
+        self.steps.note(outline=overlap or {"front": 0.9, "left": 0.92}, picture="/outline/lines.png", number=number)
+        return self.steps.open_outline(list(overlap or ("front", "left")))
+
+    def say(self, number=555, front="hem too wide, SKIRT narrowed", left="same", user="shown, no answer yet"):
+        text = self.steps.items.read_text(encoding="utf-8")
+        head, mark, rest = text.partition(f"## {steps.OUTLINE}\n")
+        _, last, tail = rest.partition(f"## {steps.LEFTOVERS}")
+        self.steps.items.write_text(f"{head}{mark}number: {number}\n- front: {front}\n- left: {left}\n- user: {user}\n\n{last}{tail}", encoding="utf-8")
+
+    def test_the_whole_figure_is_measured_before_its_parts_are_compared(self):
+        self.read()
+        self.assertIn("outline_check.py", self.steps.outline_open()[0])
+        self.assertIn("not measured", "\n".join(self.steps.summary()))
+        self.assertFalse(self.measure())
+        self.assertIn("copy the number", self.steps.outline_open()[0])
+        self.assertEqual(list(self.steps.seen()), list(NUMBERS))
+        self.say(user="")
+        self.assertIn("Still empty: user", self.steps.outline_open()[0])
+        self.say()
+        self.assertEqual(self.steps.outline_open(), [])
+        self.assertIn("front 90%, left 92%", "\n".join(self.steps.summary()))
+        self.assertTrue(self.measure(number=777))
+        self.assertIn("SKIRT narrowed", self.steps.items.read_text(encoding="utf-8"))
+        self.assertIn("copy the number", self.steps.outline_open()[0])
+
+    def test_a_figure_in_perspective_has_no_outline_to_measure(self):
+        self.read()
+        for figure in self.steps.study["figures"].values():
+            figure["perspective"] = True
+        self.assertEqual(self.steps.outline_open(), [])
 
     def test_the_next_step_names_the_pictures_to_open(self):
         self.read()
@@ -169,6 +204,9 @@ class Gate(unittest.TestCase):
         self.assertIn("02-body-front+left.png", found)
         self.assertNotIn("01-head-front.png", found)
         self.steps.items.write_text(text.replace("- Hat: on the head", "- Hat: on the head -> Hat").replace("- Shoe: on the foot", "- Shoe: on the foot -> Shoe"), encoding="utf-8")
+        self.assertIn("outline_check.py", self.steps.next_step())
+        self.measure()
+        self.say()
         self.assertIn("deliver.py", self.steps.next_step())
 
     def look(self, model, **sources):

@@ -234,7 +234,7 @@ def main():
         "height": args.height,
         "views_file": os.path.relpath(args.views.resolve(), args.out.resolve()),
         "views_sha256": fingerprint(args.views),
-        "figures": {view.name: {"view": view.side, "check_only": bool(view.entry.get("check_only")), **boxes[view.name]} for view in views},
+        "figures": {view.name: {"view": view.side, "check_only": bool(view.entry.get("check_only")), "perspective": bool(view.entry.get("perspective")), **boxes[view.name]} for view in views},
         "shared_landmarks_differ_by": marks,
         "notes": notes,
         "close_ups": {name: seal(name, number) for name, number in made.items()},

@@ -1,6 +1,6 @@
 # Estimate what hair and clothes hide
 
-Hair covers the skull, the ear and the nape. Clothes cover the trunk. `proportions.py` lays an average drawn head and body over your sheet for those parts and writes them as numbers. Run it while you [draw the curves of the face](outline.md#draw-the-curves-of-the-face). **What the sheet shows wins over every number here.**
+Hair covers the skull, the ear and the nape. Clothes cover the trunk. `proportions.py` lays an average drawn head and body over your sheet for those parts and writes them as numbers. A [bare figure and a bald head](outline.md#two-pictures-worth-asking-for) drawn from the sheet itself are closer to the character, so use this page when there are none. Run it while you [draw the curves of the face](outline.md#draw-the-curves-of-the-face). **What the sheet shows wins over every number here.**
 
 ![Where the parts of a drawn head lie, in shares of chin to crown](proportions/head.png)
 

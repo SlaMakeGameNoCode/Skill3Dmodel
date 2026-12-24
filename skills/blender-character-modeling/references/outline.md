@@ -14,6 +14,22 @@ python3 "$SKILL/scripts/steps.py" study
 
 **Coordinates.** Positions are `[across, z]` in Blender units. Across is X in a front or back view and Y in a side view. The character faces negative Y, its left side lies at positive X and the ground at Z 0. A number read here goes into the character script as it is.
 
+## Two pictures worth asking for
+
+A sheet hides the trunk under clothes and the skull under hair. An image generator, yours or the user's, draws both from the sheet in a few minutes, and what it draws can be measured. Ask for them before the first number is read:
+
+1. **The bare figure.** An edit of the sheet on the same canvas, with the same views, pose, height and hand and foot positions: a neutral mannequin, bald, in a plain fitted top and plain shorts, barefoot, in flat colors with outlines.
+2. **The bald head.** Front, 45 degrees and side next to each other at one scale, with eyes, nose tip, mouth, chin and crown on the same horizontal lines, orthographic, both ears showing.
+
+Check each against the sheet before you use it: chin, wrist, knee and sole within 4 pixels, the eyes as far apart as on the sheet. Have it redrawn up to twice. A view that sits sideways as a whole is usable with an `axis_x` of its own.
+
+- Give each its own folder with its own `views.json`, study it there and print its rows with `measure_sheet.py`. Put the 45 degree head into the `views.json` of the character as well, as an `other` view with `turn`, `eye` and `chin`.
+- **The sheet wins wherever it shows something.** These pictures count only for what it hides, and what you take from them is marked inferred. The hidden body stays a few pixels inside the clothes.
+- **Read depth in pairs.** A corner of the eye, an end of the brow, a corner of the mouth or the front of the ear appears in the front and in the side view of the bald head. The front view gives its place across, the side view its depth. Those pairs carry the front of the face.
+- **Take depth from the side view, not from a generated normal map.** Such a map has the look and lacks the slopes. One that looked flawless was solved back into depth: the outer corner of the eye came out 2 to 5 pixels behind the middle of the face, where the side view showed 22.
+
+Without a generator, [average proportions](proportions.md) fill the same gaps.
+
 ## Set the frame
 
 `views.json` lists one entry per figure on the sheet.
@@ -44,7 +60,7 @@ python3 "$SKILL/scripts/steps.py" study
 
 **Every other picture you were given** goes in as `"view": "other"`: the concept, a pose, a face at an angle, one entry per figure or face with its own `crop`. The study enlarges it for the list. A face at an angle also takes `turn`, the degrees round the character from 0 to 360: 45 shows its front left with the nose pointing to screen left, 315 its front right. [Measure it](proportions.md#the-angle-of-a-drawn-face) by the distance between the eyes, also when the artist wrote an angle beside the face. With `eye`, the pixel between the two eyes, and `chin`, the pixel at the tip of the chin, the outline of your head is later drawn over that picture, tilted as it is drawn. When the sheet is the only picture, say so with `--only-sheet`.
 
-Read `axis_x` from three features on the midline, such as nose tip, chin and collar point. In a side view take the ankle. Give the front and side at least three shared landmarks, one of them named `Chin`.
+Read `axis_x` from three features on the midline, such as nose tip, chin and collar point. In a back view take the middle between the outer edges of the two legs at several heights, in a side view the ankle. Estimated by eye, a back view came out 2.5 pixels off and a second side view 6. Give the front and side at least three shared landmarks, one of them named `Chin`.
 
 `study_sheet.py` stops when the views disagree on a landmark, the top of the figure or the center line, and prints the correction, because every later number inherits this frame. It also stops at an area that the figure closes in and that has the color of the background, because a gap and a white shirt look the same to it. Look at the sheet there, then add the pixel to `gaps` or a box to `solid`. The red line in each `outline-<view>.png` has to run round the whole figure and follow the gaps between arms, body and legs. Where it cuts through the figure, such as a pale shoe with a broken outline, add `solid`. Where it includes a label, add `ignore`.
 
@@ -146,6 +162,7 @@ The same file format takes any other curve you want to check on the picture befo
 ## When two views disagree
 
 - **Everything is off by the same amount in one direction.** The frame is wrong. Correct `axis_x`, `top_y` or `ground_y`.
+- **The trunk is off one way and the legs the other.** The artist drew them on two axes. Keep the first side view as the truth, set the axis of the other between the two and tell the user.
 - **One feature differs at one height.** Ask first whether there are two layers, such as a tight band under a gathered skirt. Outline both.
 - **The arms or a strap sit differently in the front and back views.** Model the front and side poses. Use the back for what only the back shows: nape, back seam, back of the shoes.
 - **The artist was inconsistent.** Let the front decide the shape, meet the side halfway, and tell the user.

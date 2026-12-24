@@ -19,6 +19,7 @@ Step 6   curves     front 5, left 5, back 0
 Step 7   sheets     9 of 9 opened
 Step 7   bald head  checked beside the human head
 Step 8   parts      41 of 58 items built
+Step 11  outline    not measured
 Step 11  leftovers  3 open of 9
 Step 13  look       not yet
 Step 13  delivery   not yet
@@ -51,6 +52,26 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-01-head.bl
 - It also names a lash, a brow or a lid whose outer end runs back along the side of the head. Hair hides that fault later.
 - `--head NAME --levels CHIN,MOUTH,NOSE,EYE,BROW` checks a head that `head(face)` did not build.
 
+## Measure the outline of the whole figure
+
+`outline_check.py` compares the model with every view of the study at once and writes the numbers down. [Measure the whole figure](build-parts.md#measure-the-whole-figure) tells how to read them.
+
+```bash
+blender --background --factory-startup --disable-autoexec "$PWD/build-05.blend" \
+  --python-exit-code 1 --python "$SKILL/scripts/outline_check.py" -- \
+  --study "$PWD/study" --out "$PWD/outline-01"
+```
+
+| Output | Holds |
+| --- | --- |
+| `lines.png` | Every view of the sheet, its outline in red, that of the model in blue, dark where they coincide |
+| `outline.md` | Overlap and edge error of every view, how far the middle of the trunk and of the legs sits off, and both edges of sheet and model at 90 heights. `--rows` changes the count |
+| `<view>/` | What [`silhouette_check.py`](#compare-the-outline-with-a-reference-view) writes, with the largest mismatches in `report.json` |
+
+- It passes and fails nothing. `part_check.py` and `deliver.py` ask whether a figure with every item on it was measured, and whether `items.md` answers for every view.
+- A run on an unfinished figure writes the same files and does not count.
+- After a correction run it again. Your lines in `items.md` stay, copy the new number.
+
 ## Set every part beside the sheet
 
 `part_check.py` opens the colored build, photographs it in the frame of every close-up of the study and writes one picture per close-up, the sheet first and the model below or beside it. [Set every part beside the sheet](build-parts.md#set-every-part-beside-the-sheet) tells how to read them and what to write.
@@ -80,6 +101,7 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" 
 | Check | Passes when |
 | --- | --- |
 | Items | Every item in `items.md` names objects that are in the file, or ends with `-> texture` or `-> left out: why`. No leftover is open |
+| Whole figure | [The outline was measured in every view](#measure-the-outline-of-the-whole-figure) and `items.md` answers for each |
 | Parts | [Every line of the look](#set-every-part-beside-the-sheet) says `same` or ends with `-> stays: why`, and the look was taken on this file |
 | Loose parts | Every part comes within a thousandth of the figure's height of the rest, or rings it or lies inside it like a bracelet on an arm. `--explain "Halo=it floats above the head in the sheet"` accepts one that hangs free |
 | Bald head | It was checked, its lines in `items.md` are written, and it moved by less than 2.5% of chin to eye since. `--explain head="..."` is for a character without a human face |

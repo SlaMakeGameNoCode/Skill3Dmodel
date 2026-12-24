@@ -330,6 +330,15 @@ def compared(place, answer="shown, no answer yet"):
     found.items.write_text(text.replace(steps.HEAD_LINES, lines), encoding="utf-8")
 
 
+def measured(root, place, model, name, fail=False, **scope):
+    said = blender(SCRIPTS / "outline_check.py", "--study", place / "study", "--out", root / name, *scope.get("only", ()), scene=model, fail=fail)
+    found = steps.Steps(place / "study")
+    if not fail and found.notes("outline"):
+        text = re.sub(rf"(\n## {steps.OUTLINE}\nnumber:).*", rf"\g<1> {found.notes('outline')[-1]['number']}", found.items.read_text(encoding="utf-8"))
+        found.items.write_text(re.sub(r"(?m)^- (front|side|back|user):$", r"- \1: same", text), encoding="utf-8")
+    return said
+
+
 def answered(place, **said):
     found = steps.Steps(place / "study")
     text = found.items.read_text(encoding="utf-8")
@@ -479,8 +488,20 @@ def test_doll(root):
     compared(place)
     listed = (place / "items.md").read_text(encoding="utf-8")
     said = blender(place / "doll.py", drawing, model)
-    assert "Next, steps 12 and 13" in said, said
+    assert "Next: Step 11, outline" in said and "outline_check.py" in said, said
     saved = digest(model)
+    early = measured(root, place, model, "outline-early", only=("--exclude", "^Button$"))
+    assert "does not count as step 11" in early and "Button" in early and not steps.Steps(place / "study").notes("outline"), early
+    wide = shifted(root, model, "wide", "for v in bpy.data.objects['Dress'].data.vertices:", "    v.co.x *= 1.2")
+    said = measured(root, place, wide, "outline-wide")
+    assert {p.name for p in (root / "outline-wide").iterdir()} == {"front", "side", "back", "lines.png", "outline.md"}
+    assert "Next, steps 12 and 13" not in said and "copy the number" in said and "of the legs +0.0 px" in said, said
+    front = (root / "outline-wide/outline.md").read_text(encoding="utf-8").partition("## front")[2].partition("## ")[0]
+    out = [tuple(map(int, row.split("|")[4:6])) for row in front.splitlines() if re.match(r"\| [\d.]+ \|", row)]
+    assert max(left for left, _ in out) >= 4 and max(right for _, right in out) >= 4 and len(out) > 60, out
+    said = measured(root, place, model, "outline")
+    assert "copy the number" in said and "Next, steps 12 and 13" in steps.Steps(place / "study").next_step(), said
+    listed = (place / "items.md").read_text(encoding="utf-8")
     study = ["--study", place / "study"]
 
     def look():
