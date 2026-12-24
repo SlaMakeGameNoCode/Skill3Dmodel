@@ -7,10 +7,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import select_objects, suppress_modifiers
+from marks import coded
 from sheet_view import open_study, pixels, spread
 from silhouette_check import compare
-from steps import Steps, fingerprint, numbered, printed_number
-from study_sheet import with_number
+from steps import Steps, fingerprint, numbered, seal
 
 PICTURE = "lines.png"
 TALL = 1400
@@ -110,7 +110,7 @@ def main():
     objects, _ = select_objects(scene, args)
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
-    waiting = steps.before_build() + steps.parts_open([obj.name for obj in objects]) + steps.unlaid()
+    waiting = steps.before_build() + steps.before_parts() + steps.parts_open([obj.name for obj in objects]) + steps.unlaid()
     if args.exclude_modifier:
         suppress_modifiers(objects, args.exclude_modifier)
     args.out.mkdir(parents=True)
@@ -122,9 +122,8 @@ def main():
         rows = measured(view, reference, model, args.rows)
         found[view.name] = report, rows, middles(rows, view.height)
         masks.append((reference, model))
-    number = printed_number(PICTURE, [fingerprint(bpy.data.filepath)])
     picture, table = (args.out / PICTURE).resolve(), (args.out / "outline.md").resolve()
-    with_number(drawn(views, masks), number, picture)
+    code = coded(drawn(views, masks), picture)
     table.write_text(written(found), encoding="utf-8")
     for name, (report, _, (trunk, legs)) in found.items():
         print(f"{name}: overlap {report['overlap']:.1%}, edge {report['edge_px']['median']:.1f} px, 95% within {report['edge_px']['p95']:.1f} px, middle of the trunk {trunk:+.1f} px, of the legs {legs:+.1f} px")
@@ -132,9 +131,9 @@ def main():
     if waiting:
         print(f"This run does not count as step 11 yet, which needs the whole figure:\n{numbered(waiting)}")
         return
-    steps.note(outline={name: report["overlap"] for name, (report, *_) in found.items()}, picture=str(picture), number=number)
+    steps.note(outline={name: report["overlap"] for name, (report, *_) in found.items()}, picture=str(picture), seal=seal("outline", code), sha256=fingerprint(bpy.data.filepath))
     steps.open_outline(list(found))
-    print(steps.next_step())
+    print(steps.closing())
 
 
 if __name__ == "__main__":

@@ -299,7 +299,7 @@ def main():
     if args.study and args.rows:
         steps = Steps(args.study)
         steps.note(rows=[[stop.start, stop.stop - 1, stop.step] for stop in args.rows], view=args.view)
-        print(steps.next_step())
+        print(steps.closing())
 
 
 if __name__ == "__main__":

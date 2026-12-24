@@ -2,7 +2,7 @@
 
 Every step of the [skill](../SKILL.md) with the pictures that show it and the page that explains them. **Open the pictures of a step before you type its numbers.** A rule in words is easy to nod at, the picture shows what it means.
 
-- **Bold** pictures are asked for. Copy the number at the top right of each into `items.md`, under `## Sheets`, as in `- 07-cheek.jpg: 123`. The tools hold back the bald head until those of step 7 are listed, and the hair and everything after it until those of steps 8 to 10 are.
+- **Bold** pictures are asked for. The study puts a copy of each with a hidden code into `study/how`. Open it there and write the code into `items.md`, under `## Sheets`, as in `- 07-cheek.png: K7PTX`. The tools hold back the bald head until those of step 7 are listed, and the hair and everything after it until those of steps 8 to 10 are.
 - A red letter names a panel. The small yellow labels come from the notes the pictures were cut from and are Vietnamese. The page beside the picture says what they mean.
 - **Take no size from these pictures.** Every frame has its own camera and distance, and every face its own form. Read order and direction off them: what stands out, what lies behind it, where an edge runs, where a row ends. Sizes, colors and proportions come from the sheet of your character.
 

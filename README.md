@@ -55,16 +55,26 @@ Most of the pictures are frames of those videos by [2AM](https://www.youtube.com
 
 ## The order is checked
 
-A written order alone did not hold: twice an agent read the steps, skipped the study and typed a figure from memory. The tools now look for the result of each step before they run.
+A written order alone did not hold: twice an agent read the steps, skipped the study and typed a figure from memory. The tools now look for the result of each step before they run. A later agent ran every tool and still slipped through: it cut the printed numbers out of 25 pictures with one script, opened no wireframe, called a stained coat "same" and kept 51 differences, many of them only because they were "simplified". So the results have to be real as well.
 
-- **Before the first part.** `Figure`, `overlay.py` and `silhouette_check.py` open once every close-up is listed with the number printed above it, the rows are read and the curves of the face are traced, from the front and from the side. The pictures of how a head is done are opened too, and those of hair, body and clothes before the hair.
+- **Codes in the pictures.** Every picture a step asks for hides five characters, at another place each time. An agent that did not look has nothing to write.
+- **Pink frames.** The tool compares sheet and model itself and frames every place where color or outline differ. The agent has to say what it sees there. In that earlier model it finds 37 such places.
+- **Reasons that count.** A difference stays only after a correction, when two views of the sheet contradict each other, or when you said so. "Simplified" is refused.
+- **No quiet end.** In Claude Code a check runs when the agent ends its turn. It sends the agent back to the open step, and if it stops all the same, the check tells you which step is open. It belongs to the skill, changes no settings and is gone with the session. In Codex the tools alone hold the order.
+- **You see what is left.** `deliver.py` writes `handover.md` and `differences.png`: the places that still differ, sheet and model side by side, and what was left out. `progress.md` lists every run with its time.
+
+What no tool can check is whether an answer is true. A faint stain is below what can be measured, and an agent with full rights on a machine could forge files. Look at `differences.png` and turn the model once yourself.
+
+What is asked for, step by step:
+
+- **Before the first part.** `Figure`, `overlay.py` and `silhouette_check.py` open once every picture is listed with the code hidden in it, the rows are read and the curves of the face are traced, from the front and from the side. The pictures of how a head is done are opened too, and those of hair, body and clothes before the hair.
 - **Before the hair.** `Figure.save` holds back everything beyond the face until `head_check.py` has set the bald head beside a human head at 0, 20, 40, 60 and 90 degrees, the skull and the cheek pass their measurements and the differences are written down. No front or side view shows either. The cheek is typed by hand from the human one and shrunk to the drawn outline, and `proportions.py` lays an average drawn skull, ear and nape inside the hair of the sheet.
 - **The whole figure.** Before the parts are compared, `outline_check.py` lays the outline of the sheet in red and that of the model in blue over every view and writes both edges at 90 heights as a table. The agent says for every view what it changed, and what you said to the picture. In one run it had typed a skull by eye and set two views on the wrong axis, and only the user noticed.
-- **Part by part.** `part_check.py` photographs the finished, colored model in the frame of every close-up and sets it beside the sheet: hair from the front and the back, hands, the back of a coat, skirt, bag, shoes. The agent writes for every item whether it is the same or what differs, then corrects it or says why it stays. Nothing is scored.
-- **Under the lines.** The outline of the whole figure waits until every part named in the list was in a file that `overlay.py` laid under the picture.
+- **Part by part.** `part_check.py` photographs the finished, colored model in the frame of every close-up and sets it beside the sheet: hair from the front and the back, hands, the back of a coat, skirt, bag, shoes. The agent writes for every item, every pink frame and the wireframe of every area what it sees, then corrects it or says why it stays.
+- **Under the lines.** The outline of the whole figure waits until every part named in the list was laid under the picture by `overlay.py`, in a run whose pictures were opened.
 - **Before the handover.** `deliver.py` writes the final file once those lines are settled for this very build, every listed item has its object, no part hangs free, the mesh passes, the outline fits in every view and the sheet's colors are on the model. A difference that stays is handed over with its reason.
 - **After the handover.** `steps.py` goes on with steps 14 to 23 in `finish.md`: optimization, surfacing, review and reopening the file. A line is closed by the files it left, or by `not asked` and what you did ask for. An existing model gets the same list with `steps.py <project folder> --finish`.
-- **Every picture counts.** The study asks for the concept and any three-quarter view as well. The outline of the head is laid over each of them.
+- **Every picture counts.** The study asks for the concept and any three-quarter view as well, and stops at a drawing on the sheet that nobody entered. The outline of the head is laid over each of them.
 - **At any time.** Every tool ends with the next open step and the pictures to open again. `python3 skills/blender-character-modeling/scripts/steps.py <study folder>` prints which steps are done. Run it yourself to see how far an agent is, or whether the file you received is the one that passed.
 
 ## Reference pack · Ren and Koharu

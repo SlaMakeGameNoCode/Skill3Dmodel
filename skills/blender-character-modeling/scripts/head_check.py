@@ -11,10 +11,11 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import array
 from line_art import contours, draw
+from marks import coded
 from measure_sheet import write
 from overlay import RED, without_ink
-from sheet_view import pixels, read_others, save_picture
-from steps import BUNDLED, HEAD, Steps, numbered, printed_number, require
+from sheet_view import pixels, read_others
+from steps import BUNDLED, HEAD, numbered, require, seal
 
 TURNS = 0, 20, 40, 60, 90
 LEVELS = "chin", "mouth", "nose", "eye", "brow"
@@ -28,7 +29,6 @@ UP = np.concatenate([np.linspace(0.58, 0.96, 20), 1 - np.geomspace(0.03, 0.001, 
 DOWN = np.concatenate([UP[::-1], np.linspace(0.56, 0.22, 18)])
 MOVED = 0.025
 ROUND = 5.0, 0.33
-LABEL = 52
 GROUND = 0.36, 0.41, 0.47
 FRAME = -0.52, 2.48
 
@@ -321,7 +321,7 @@ def framed(own, levels):
     return FRAME[0], max(FRAME[1], own["frame"][1] / (levels["eye"] - levels["chin"]) + 0.1)
 
 
-def picture_of(points, faces, levels, others, folder, number, middle, own, size=500):
+def picture_of(points, faces, levels, others, folder, middle, own, size=500):
     frame = framed(own, levels)
     mine = Studio(points, faces, levels, size, frame)
     shape, human_levels = human()
@@ -331,14 +331,11 @@ def picture_of(points, faces, levels, others, folder, number, middle, own, size=
     rows = [labelled_row(row, TURNS) for row in turned]
     rows += [beside(other, mine, folder, middle, size) for other in others]
     wide = max(row.shape[1] for row in rows)
-    strip = np.ones((LABEL, wide, 3))
-    write(strip, str(number), 8, 6, (LABEL - 12) // 5, (0.1, 0.1, 0.1))
-    parts = [strip]
+    parts = []
     for row in rows:
         parts += [np.pad(row, ((0, 0), (0, wide - row.shape[1]), (0, 0)), constant_values=1.0), np.full((6, wide, 3), 0.8)]
     path = folder / "head.png"
-    save_picture(np.concatenate(parts[:-1]), path)
-    return path
+    return path, coded(np.concatenate(parts[:-1]), path)
 
 
 def measured(shape, marks):
@@ -453,10 +450,20 @@ def head_marks(objects, steps):
     return next((obj for obj in objects if obj.name == last.get("object")), None), last.get("levels")
 
 
+def bald_head(objects, steps):
+    if steps.no_human_head() or steps.before_hair():
+        return []
+    head, last = head_marks(objects, steps)[0], steps.notes("head")[-1]
+    again = "Run head_check.py on this file again, with --head and --levels for a head that head(face) did not build"
+    if not head:
+        return [f"Step 7, bald head: {last['object']}, the head that was checked, is not in this file. {again}"]
+    far = moved(base_mesh(head)[0], last["head"])
+    return [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye after it was checked. {again}"] if far > MOVED else []
+
+
 def main():
     args = parse_args()
-    require(args.study)
-    steps = Steps(args.study)
+    steps = require(args.study)
     head, marks, meshes = find_head(args)
     points, faces = snapshot([head])
     shape = Shape(points, faces)
@@ -469,9 +476,8 @@ def main():
     parts = [head] + [obj for obj, _ in drawn]
     strays = [(obj.name, deep) for obj, p in drawn if (deep := run_round(p, tall))]
     args.out.mkdir(parents=True)
-    number = printed_number(str(args.out.resolve()), [f"{v:.6f}" for v in (found["cheek_over_socket"], found["dents"])])
     others = [other for other in read_others(steps.folder / steps.study["views_file"]) if other.turn is not None]
-    path = picture_of(*snapshot(parts), levels, others, args.out, number, middle_of(shape, levels), found["skull"])
+    path, code = picture_of(*snapshot(parts), levels, others, args.out, middle_of(shape, levels), found["skull"])
     own, own_human = found["skull"], theirs["skull"]
     shares = ", ".join(f"{name} {own[name]:.0%} (human {own_human[name]:.0%}, wanted {low:.0%} to {high:.0%})" for name, (low, high) in SKULL.items())
     print(f"Skull, in shares of chin to crown: {shares}. Drawn heads average eye 44%, breadth 70%, length 86%")
@@ -490,12 +496,14 @@ def main():
     saved = args.out / "head.npz"
     base, quads = base_mesh(head)
     np.savez_compressed(saved, points=base.astype(np.float32), faces=np.array(quads, dtype=np.int32), tall=tall)
-    steps.note(head=str(saved.resolve()), picture=str(path.resolve()), number=number, object=head.name, levels=levels, explained=args.explain)
+    steps.note(head=str(saved.resolve()), picture=str(path.resolve()), seal=seal("head", code), object=head.name, levels=levels, explained=args.explain)
     again = steps.open_head()
-    print(f"HEAD MEASURED. Now compare the rows with your own eyes: write the number printed above the picture and a line for 20, 40 and 60 degrees under {HEAD} in {steps.items}")
+    print(f"HEAD MEASURED. Now compare the rows with your own eyes: under {HEAD} in {steps.items} write the code that stands somewhere in the picture and a line for 20, 40 and 60 degrees")
     if again:
         print("Your lines from the last check are kept there. Correct each one that no longer holds")
     print(f"Show the user {path} and write what they say behind `user:`")
+    steps.write_progress()
+    print(steps.where(), flush=True)
 
 
 if __name__ == "__main__":

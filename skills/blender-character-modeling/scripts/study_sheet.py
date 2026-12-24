@@ -9,16 +9,19 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from line_art import draw, enlarged, simplified
+from line_art import draw, enlarged, labelled, simplified
 from measure_sheet import grid_lines, write
-from sheet_view import fingerprint, level_marks, read_others, read_views, save_picture
-from steps import Steps, numbered, printed_number, seal
+from marks import coded
+from sheet_view import fingerprint, level_marks, pixels, read_others, read_views, spread
+from steps import HOW, PICTURES, VERSION, Steps, listed, numbered, seal, sheets
 
 COLORS = ((0.0, 0.62, 0.25), (0.85, 0.1, 0.75), (0.95, 0.5, 0.0), (0.0, 0.6, 0.75), (0.5, 0.25, 0.9))
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.25, 0.85)
 SAME = 0.006
 WIDE = 1900
-LABEL = 52
+STRIP = 34, 160
+PLAIN, ASIDE = 0.1, 0.5
+PICTURE_FILES = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 def parse_args():
@@ -56,6 +59,52 @@ def settled(views):
             'Look at each one on the sheet. Background seen between two parts, such as the legs: add its pixel to "gaps" of that view. '
             'A part of the figure, such as a white shirt: put a "solid" box over it'
         )
+
+
+def flat_after_all(views):
+    claimed = [view.name for view in views if view.entry.get("perspective")]
+    if claimed and len({view.axis for view in views}) > 1:
+        raise ValueError(
+            f"{', '.join(claimed)}: the views from the front and from the side share one scale and their landmarks, so they are drawn without perspective. "
+            'Take "perspective" off, because no tool compares the model with a view that carries it'
+        )
+
+
+def left_aside(views, others):
+    crops, tall = {}, {}
+    for view in views:
+        path = view.source.resolve()
+        crops.setdefault(path, []).append(view.box)
+        tall[path] = max(tall.get(path, 0), view.sheet["ground_y"] - view.sheet["top_y"])
+    for other in others:
+        crops.setdefault(other.image.resolve(), []).append(other.crop or (0, 0, 10**6, 10**6))
+    found = []
+    for path, least in tall.items():
+        picture = pixels(path)
+        rim = np.concatenate([picture[:4].reshape(-1, 4), picture[-4:].reshape(-1, 4), picture[:, :4].reshape(-1, 4), picture[:, -4:].reshape(-1, 4)])
+        ground = np.median(rim, axis=0)
+        if (np.abs(rim - ground).max(axis=1) < PLAIN).mean() < 0.9:
+            continue
+        drawn = np.abs(picture - ground).max(axis=2) > PLAIN
+        for x0, y0, x1, y1 in crops[path]:
+            drawn[y0:y1, x0:x1] = False
+        step = max(1, round(least / 120))
+        rows, columns = (n // step * step for n in drawn.shape)
+        small = drawn[:rows, :columns].reshape(rows // step, step, columns // step, step).mean(axis=(1, 3)) > 0.25
+        names = labelled(spread(small, np.logical_or))
+        for name in np.unique(names[names >= 0]):
+            y, x = np.nonzero((names == name) & small)
+            high, wide = (len(y) and (np.ptp(n) + 1) for n in (y, x))
+            if high * step > ASIDE * least and wide * step > 0.08 * least and len(y) > 0.1 * high * wide:
+                found.append(f"[{x.min() * step}, {y.min() * step}, {(x.max() + 1) * step}, {(y.max() + 1) * step}] of {path.name}")
+    if found:
+        raise ValueError(
+            f"These drawings stand on the sheet and in no entry: {'; '.join(found)}. Enter each one, a front, side or back view as a view, "
+            'anything else as {"name": ..., "view": "other", "image": ..., "crop": [x0, y0, x1, y1]}, so that it is looked at like the rest'
+        )
+    used = {*crops, *((view.source.parent / view.entry["mask"]).resolve() for view in views if "mask" in view.entry)}
+    beside = {path.resolve() for own in crops for path in own.parent.iterdir() if path.suffix.lower() in PICTURE_FILES}
+    return sorted(path.name for path in beside - used)
 
 
 def hold_together(views):
@@ -144,21 +193,24 @@ def step_for(view, zoom, gap=70):
     return next(float(step * k) for k in (1, 2, 5, 10) if step * k / view.unit * zoom >= gap)
 
 
-def with_number(picture, number, path):
-    strip = np.ones((LABEL, max(picture.shape[1], 4 * LABEL), 3))
-    write(strip, str(number), 8, 6, (LABEL - 12) // 5, (0.1, 0.1, 0.1))
-    wide = strip.shape[1] - picture.shape[1]
-    save_picture(np.concatenate([strip, np.pad(picture, ((0, 0), (0, wide), (0, 0)), constant_values=1.0)]), path)
+def show_how(folder):
+    made = {}
+    folder.mkdir()
+    for source, own in sheets(7, 8, 9, 10, must=True).items():
+        picture = pixels(PICTURES / source)[..., :3].copy()
+        picture[: STRIP[0], -STRIP[1] :] = picture[STRIP[0] // 2, -STRIP[1] - 2]
+        name = f"{Path(source).stem}.png"
+        made[name] = {"steps": own["steps"], "seal": seal(name, coded(picture, folder / name))}
+    return made
 
 
-def enlarge_others(others, folder, sheets, first):
+def enlarge_others(others, folder, first):
     made = {}
     for order, other in enumerate(others, first):
         picture = other.picture()
         zoom = int(np.clip(round(min(1100 / picture.shape[0], WIDE / picture.shape[1])), 1, 12))
         name = f"{order:02d}-other-{other.name}.png"
-        made[name] = printed_number(name, sheets)
-        with_number(np.clip(enlarged(picture, zoom), 0, 1), made[name], folder / name)
+        made[name] = seal(name, coded(np.clip(enlarged(picture, zoom), 0, 1), folder / name))
     return made
 
 
@@ -193,11 +245,11 @@ def ruled(picture, view, zoom, box):
     return picture
 
 
-def enlarge(views, boxes, folder, sheets):
+def enlarge(views, boxes, folder):
     made = {}
     for name, _, row in layout(views, boxes):
-        made[name] = printed_number(name, sheets)
-        with_number(side_by_side([ruled(paint(view, {}, zoom, box, False), view, zoom, box) for view, zoom, box in row]), made[name], folder / name)
+        picture = side_by_side([ruled(paint(view, {}, zoom, box, False), view, zoom, box) for view, zoom, box in row])
+        made[name] = seal(name, coded(picture, folder / name))
     return made
 
 
@@ -214,39 +266,49 @@ def main():
     views = read_views(args.views, args.height)
     settled(views)
     boxes, marks, notes = hold_together(views)
+    flat_after_all(views)
+    beside = left_aside(views, others)
     args.out.mkdir(parents=True)
+    lines = {}
     for view in views:
         zoom = int(np.clip(round(1500 / max(view.mask.shape)), 1, 8))
-        save_picture(paint(view, {}, zoom), args.out / f"outline-{view.name}.png")
+        name = f"outline-{view.name}.png"
+        lines[name] = seal(name, coded(paint(view, {}, zoom), args.out / name))
         kinds = [kind for kind, _ in view.drawing()]
         box = boxes[view.name]
         print(json.dumps({
             "view": view.name, "figure_px": box["px"], "across": np.round(box["across"], 4).tolist(), "z": np.round(box["z"], 4).tolist(),
             "outlines": kinds.count("outline"), "lines": kinds.count("detail"), "floor_shadow_px": view.shadow_px,
         }))
-    sheets = sorted({fingerprint(args.views.parent / view.entry["image"]) for view in views})
-    made = enlarge(views, boxes, args.out, sheets)
-    made |= enlarge_others(others, args.out, sheets, 1 + max(int(name[:2]) for name in made))
+    made = enlarge(views, boxes, args.out)
+    made |= enlarge_others(others, args.out, 1 + max(int(name[:2]) for name in made))
     drawn = {view.name: [[kind, simplified(p, 0.05).round(2).tolist()] for kind, p in view.drawing()] for view in views}
     with (args.out / "lines.json").open("x", encoding="utf-8") as fp:
         json.dump(drawn, fp, separators=(",", ":"))
     study = {
+        "version": VERSION,
         "height": args.height,
         "views_file": os.path.relpath(args.views.resolve(), args.out.resolve()),
         "views_sha256": fingerprint(args.views),
         "figures": {view.name: {"view": view.side, "check_only": bool(view.entry.get("check_only")), "perspective": bool(view.entry.get("perspective")), **boxes[view.name]} for view in views},
         "shared_landmarks_differ_by": marks,
         "notes": notes,
-        "close_ups": {name: seal(name, number) for name, number in made.items()},
+        "not_entered": beside,
+        "close_ups": made | lines,
+        "sheets": show_how(args.out / HOW),
     }
     with (args.out / "study.json").open("x", encoding="utf-8") as fp:
         json.dump(study, fp, indent=1, ensure_ascii=False, allow_nan=False)
         fp.write("\n")
     print(json.dumps({"shared_landmarks_differ_by": marks, "notes": notes}, ensure_ascii=False))
     print(f"Check that the red line runs around the whole figure in {', '.join(f'outline-{view.name}.png' for view in views)}.")
+    if beside:
+        print(f"Beside the sheet lie pictures that no entry of {args.views.name} names: {listed(beside, 12)}. Enter those that show this character. The user is told of the rest")
     steps = Steps(args.out)
-    steps.note(blender=Path(bpy.app.binary_path).as_posix())
+    steps.note(study=len(made) + len(lines), blender=Path(bpy.app.binary_path).as_posix())
     steps.open_list()
+    steps.write_progress()
+    print("A code of five characters stands somewhere in every picture, also in outline-<view>.png and in the pictures of how it is done. Open each one and look for it")
     print(f"Then finish these steps. The parts can be built after them:\n{numbered(steps.before_build())}")
 
 

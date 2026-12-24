@@ -24,8 +24,9 @@ The examples call `blender` and `python3`. Neither name exists on every machine,
 - `scripts/head_check.py` sets the bald head beside a human head at five angles and beside every angled picture you were given, and measures the skull and the cheek.
 - `scripts/overlay.py` shows the reference, the model and the lines of the picture over the model, plus the model from its turned sides.
 - `scripts/outline_check.py` measures the outline of the whole figure in every view, draws it over the sheet and writes both edges at every height as a table.
-- `scripts/part_check.py` sets every area of the finished model beside the same area of the sheet, opens a line for each item and names parts that hang free.
-- `scripts/deliver.py` checks the finished model against its study and writes the file to hand over.
+- `scripts/part_check.py` sets every area of the finished model beside the same area of the sheet, frames what differs in color or outline, shows the mesh of every area, opens a line for each item and names parts that hang free.
+- `scripts/deliver.py` checks the finished model against its study, writes the file to hand over, opens it again and lists what the user has to know.
+- `scripts/stop_check.py` needs no call. In Claude Code it [runs when a turn ends](#when-a-turn-ends).
 - `scripts/blender_review.py` inspects a scene without saving it: edge flow and crossing shells with a pass or a fail, UV overlap, triangle budgets, bake misses, and matched clay or wireframe views.
 - `scripts/silhouette_check.py` looks into one view alone, also without a study, and tells a framing error from a shape error.
 - `scripts/project_colors.py` projects the colors of the reference views onto the finished model.
@@ -42,7 +43,8 @@ python3 "$SKILL/scripts/steps.py" study
 ```
 
 ```text
-Step 3   items      17 of 17 close-ups listed, 58 items
+Step 1   task       Make her from this sheet, for a poster
+Step 3   items      21 of 21 pictures listed, 58 items
 Step 4   rows       front 100%, left 98%, back 0%
 Step 6   curves     front 5, left 5, back 0
 Step 7   sheets     9 of 9 opened
@@ -55,13 +57,36 @@ Step 13  look       not yet
 Step 13  delivery   not yet
 Next, steps 8 to 10: 17 items in items.md name no object yet, first Bang, Side lock, Collar, Cuff and 13 more.
 Open again before you type their numbers: study/01-head-front.png, study/03-body-front.png
+Study: F:/work/mei/study
 ```
 
-`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until every close-up is listed under the number printed above it, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. The outline of the whole figure waits until every object named in `items.md` was in a file that `overlay.py` opened. One run covers every part in the file, a figure in perspective is not asked.
+| Kept by the tools | Holds |
+| --- | --- |
+| `items.md` | Your answers. The tools open the headings, you write behind them |
+| `progress.md` | Every run with its time, and the state of every step. The tools rewrite it, so write nothing into it |
+| `study/steps.jsonl`, `study/looks/` | What the tools remember. A line that no tool wrote is refused |
+
+**Codes.** Every picture that a step asks you to open holds five characters somewhere, drawn anew and at another place each time. Only a seal of the code is stored, so the code can be read off the picture and nowhere else.
+
+`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until the task is written, every picture is listed with its code, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both, in a run whose pictures were opened. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. The outline of the whole figure waits until every object named in `items.md` was in a run of `overlay.py` whose codes stand under `Runs`. One run covers every part in the file, a figure in perspective is not asked. An item ends with `-> left out: ` only for a reason about the figure, such as a sock that no view shows, or with the words of the user.
 
 After `READY` the same command goes on with steps 14 to 23 in `finish.md`, beside `items.md`. A line is closed by the files behind it, which have to exist, or by `not asked: why` for steps 14 to 21. For an existing model without a study, `python3 "$SKILL/scripts/steps.py" PROJECT --finish` keeps the same list in the folder of the project.
 
 To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
+
+## When a turn ends
+
+`SKILL.md` carries a hook for Claude Code, which runs `stop_check.py` whenever the agent ends a turn after the skill was loaded. It changes no settings and is gone with the session.
+
+| At the end of the turn | It does |
+| --- | --- |
+| A step is open on a character that was worked on in this session | Sends the agent back to that step |
+| The agent stops again without having done anything | Lets it stop and tells the user which step is open |
+| Every step is closed, and the answer does not name `handover.md` | Asks for it once |
+| Geometry was built and there is neither a study nor a `finish.md` | Asks once for step 1 |
+| The user asked for a stopping point, a question or something else | The agent says so and stops. It is asked at most once per state of the work, and never while a task runs in the background |
+
+Claude Code may announce the reminder as a stop hook problem. Nothing is broken then. The hook runs only when the skill was loaded as a skill, not when an agent was told to read the file `SKILL.md`. Other agents have no such hook. There the tools alone hold the order, and `progress.md` shows where the character stands.
 
 ## Set the bald head beside a human one
 
@@ -104,11 +129,11 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-05.blend" 
 
 - It passes and fails nothing. `part_check.py` and `deliver.py` ask whether a figure with every item on it was measured, and whether `items.md` answers for every view.
 - A run on an unfinished figure writes the same files and does not count.
-- After a correction run it again. Your lines in `items.md` stay, copy the new number.
+- After a correction run it again. Your lines in `items.md` stay, write the new code.
 
 ## Set every part beside the sheet
 
-`part_check.py` opens the colored build, photographs it in the frame of every close-up of the study and writes one picture per close-up, the sheet first and the model below or beside it. [Set every part beside the sheet](build-parts.md#set-every-part-beside-the-sheet) tells how to read them and what to write.
+`part_check.py` opens the colored build, photographs it in the frame of every close-up of the study and writes one picture per close-up, the sheet first and the model below or beside it, plus one picture of the mesh per area. [Set every part beside the sheet](build-parts.md#set-every-part-beside-the-sheet) tells how to read them and what to write.
 
 ```bash
 blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" \
@@ -116,11 +141,12 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" 
   --study "$PWD/study" --out "$PWD/parts-01"
 ```
 
-- It scores nothing. It opens the lines in `items.md`, and `deliver.py` reads them there.
+- **Pink frames.** Color and outline of sheet and model are compared pixel by pixel, each with the most similar one within 0.6% of the figure's height, so that a line drawn a hair beside its place is no difference. What is left and large enough gets a frame, on the face from a smaller size on. A frame says that something differs, never what. Faint stains and soft dents stay below it and are yours to find.
+- It opens the lines in `items.md`, and `deliver.py` reads them there. [What may stay](build-parts.md#what-may-stay) tells which reasons count.
 - Keep the directory of the last look. The next run compares its pictures with the new ones and asks only about those that changed.
 - The look counts for the file it was taken on. After any change, also of a color, run it on the new build.
 - `--flat` is for a character that keeps flat colors, `--collection NAME` for a file that holds more than the character.
-- A view drawn in perspective is left out. Render the model from the source camera and compare it area by area yourself.
+- A view drawn in perspective has no frames. The model stands beside it from the side that `turn` names in `views.json`, and your eye decides. Compare a render from the source camera as well.
 
 ## Hand over the model
 
@@ -136,16 +162,22 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" 
 | --- | --- |
 | Items | Every item in `items.md` names objects that are in the file, or ends with `-> texture` or `-> left out: why`. No leftover is open |
 | Whole figure | [The outline was measured in every view](#measure-the-outline-of-the-whole-figure) and `items.md` answers for each |
-| Parts | [Every line of the look](#set-every-part-beside-the-sheet) says `same` or ends with `-> stays: why`, and the look was taken on this file |
+| Parts | [Every picture of the look](#set-every-part-beside-the-sheet) was opened, every frame and wireframe is described, every line says `same` or ends with `-> stays: ` and [a reason that counts](build-parts.md#what-may-stay), and the look was taken on this file |
 | Loose parts | Every part comes within a thousandth of the figure's height of the rest, or rings it or lies inside it like a bracelet on an arm. `--explain "Halo=it floats above the head in the sheet"` accepts one that hangs free |
-| Bald head | It was checked, its lines in `items.md` are written, and it moved by less than 2.5% of chin to eye since. `--explain head="..."` is for a character without a human face |
-| Outline | The model overlaps the drawn figure by 94% or more in every view. Between 85% and 94% it needs a reason |
+| Bald head | It was checked, its lines in `items.md` are written, and it moved by less than 2.5% of chin to eye since. A character without a human face has the line `- none: ` and why there |
+| Outline | The model overlaps the drawn figure by 94% or more in every view. Between 85% and 94% it needs a reason, which counts once the outline was measured on two builds or names two views that contradict each other |
 | Mesh | No face without four sides, no skewed quad, no face through its own shell, no shell inside out |
 | Colors | A material carries a picture of the sheet, made by `project_colors.py`, and every picture is packed |
 
 - `--explain left="the sheet draws the bag on the other hip in this view"` gives the reason for one view, `--explain colors="..."` the reason for flat colors. The reasons end up in the report and the user reads them, so name what differs and why it stays. Correct the model where it can be corrected.
 - Read `outline-<view>/overlay.png` first when a view fails: red is missing, blue is too much. A model that sits off as a whole is moved before any part is changed.
-- The `READY` lines hold the path, the overlap of every view, the triangle counts, what is left to [judge by eye](#audit-edge-flow) and what to tell the user. Quote them, and show the pictures they list.
+- The `READY` lines hold the path, the overlap of every view, the triangle counts and what is left to [judge by eye](#audit-edge-flow). Three files in `--out` belong into the handoff:
+
+| File | Holds |
+| --- | --- |
+| `handover.md` | The request, everything that still differs with its reason, what was left out, only painted or not compared, and questions the user has not answered |
+| `differences.png` | The framed places that stay different, sheet and model side by side, the largest first |
+| `reopened.json` | What stands in the saved file after it was opened again: meshes, faces, materials, pictures. It closes step 23 for a .blend without other exports |
 - Run it on the build again after any later change. `steps.py` reports a delivered file that changed after it passed.
 
 ## Build an orthographic guide scene

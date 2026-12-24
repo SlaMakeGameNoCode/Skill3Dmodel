@@ -297,78 +297,92 @@ def flat_material(name, color):
     return ink
 
 
-def clay_views(snapshots, args, frame, views=None, frames=None, marks=None):
-    """Render detached mesh snapshots. The input scene, lights and shaders stay separate."""
-    scene = bpy.data.scenes.new("Clay review")
-    scene.render.engine = "CYCLES"
-    scene.cycles.device = "CPU"
-    scene.cycles.samples = 16
-    scene.cycles.use_denoising = False
-    scene.cycles.max_bounces = 1
-    scene.render.film_transparent = True
-    scene.render.resolution_percentage = 100
-    scene.render.resolution_x = scene.render.resolution_y = args.size
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGBA"
-    scene.world = bpy.data.worlds.new("Soft ambient")
-    scene.world.color = (0.45, 0.45, 0.45)
-    clay = bpy.data.materials.new("Neutral clay")
-    clay.diffuse_color = (0.58, 0.60, 0.63, 1)
-    clay.roughness = 0.85
-    ink = flat_material("Edge lines", (0.01, 0.015, 0.04)) if args.wire else None
-    fault = flat_material("Marked faces", (0.9, 0.05, 0.05)) if marks else None
-    wires = []
+class Clay:
+    """Detached mesh snapshots in a scene of their own. The input scene, lights and shaders stay separate."""
 
-    def link(data):
+    def __init__(self, snapshots, wire=False, marks=None, samples=16):
+        scene = self.scene = bpy.data.scenes.new("Clay review")
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = samples
+        scene.cycles.use_denoising = False
+        scene.cycles.max_bounces = 1
+        scene.render.film_transparent = True
+        scene.render.resolution_percentage = 100
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
+        scene.world = bpy.data.worlds.new("Soft ambient")
+        scene.world.color = (0.45, 0.45, 0.45)
+        clay = bpy.data.materials.new("Neutral clay")
+        clay.diffuse_color = (0.58, 0.60, 0.63, 1)
+        clay.roughness = 0.85
+        ink = flat_material("Edge lines", (0.01, 0.015, 0.04)) if wire else None
+        fault = flat_material("Marked faces", (0.9, 0.05, 0.05)) if marks else None
+        self.wires, self.parts = [], []
+        for number, (mesh, matrix) in enumerate(snapshots):
+            mesh.materials.clear()
+            mesh.materials.append(clay)
+            chosen = np.zeros(len(mesh.polygons), dtype=np.int32)
+            if marks:
+                mesh.materials.append(fault)
+                chosen[marks[number]] = 1
+            mesh.polygons.foreach_set("material_index", chosen)
+            mesh.transform(matrix)
+            self.parts.append([self.link(mesh)])
+            if wire:
+                lines = mesh.copy()
+                for slot in range(len(lines.materials)):
+                    lines.materials[slot] = ink
+                self.parts[-1].append(self.link(lines))
+                edges = self.parts[-1][-1].modifiers.new("Edge lines", "WIREFRAME")
+                edges.offset = 0
+                edges.use_even_offset = False
+                self.wires.append(edges)
+        camera = bpy.data.cameras.new("Orthographic")
+        self.camera = scene.camera = self.link(camera)
+        camera.type = "ORTHO"
+        sun = bpy.data.lights.new("Key", "SUN")
+        sun.energy = 3.0
+        sun.angle = math.radians(18)
+        self.key = self.link(sun)
+
+    def link(self, data):
         obj = bpy.data.objects.new(data.name, data)
-        scene.collection.objects.link(obj)
+        self.scene.collection.objects.link(obj)
         return obj
 
-    for number, (mesh, matrix) in enumerate(snapshots):
-        mesh.materials.clear()
-        mesh.materials.append(clay)
-        chosen = np.zeros(len(mesh.polygons), dtype=np.int32)
-        if marks:
-            mesh.materials.append(fault)
-            chosen[marks[number]] = 1
-        mesh.polygons.foreach_set("material_index", chosen)
-        mesh.transform(matrix)
-        link(mesh)
-        if args.wire:
-            lines = mesh.copy()
-            for slot in range(len(lines.materials)):
-                lines.materials[slot] = ink
-            wire = link(lines).modifiers.new("Edge lines", "WIREFRAME")
-            wire.offset = 0
-            wire.use_even_offset = False
-            wires.append(wire)
-    camera = bpy.data.cameras.new("Orthographic")
-    scene.camera = link(camera)
-    camera.type = "ORTHO"
-    reach = frame["ortho_scale"]
-    camera.clip_start = max(1e-6, reach * 0.001)
-    camera.clip_end = reach * 8
-    sun = bpy.data.lights.new("Key", "SUN")
-    sun.energy = 3.0
-    sun.angle = math.radians(18)
-    key = link(sun)
-    outputs = []
-    for name, direction in (views or VIEWS).items():
+    def show_only(self, numbers):
+        for number, pair in enumerate(self.parts):
+            for obj in pair:
+                obj.hide_render = number not in numbers
+
+    def shoot(self, direction, center, across, reach, size, path, unit=None):
+        """Render size = (width, height) pixels. across is what the longer side holds in Blender units, unit the width of a pixel"""
         normal = Vector(direction).normalized()
         orientation = (-normal).to_track_quat("-Z", "Y")
-        near = (frames or {}).get(name, frame)
-        camera.ortho_scale = near["ortho_scale"]
-        for wire in wires:
-            wire.thickness = near["ortho_scale"] / args.size * 1.5
-        scene.camera.location = Vector(near["center"]) + normal * (reach * 3)
-        scene.camera.rotation_euler = orientation.to_euler()
+        self.scene.render.resolution_x, self.scene.render.resolution_y = size
+        camera = self.camera.data
+        camera.ortho_scale = across
+        camera.clip_start, camera.clip_end = max(1e-6, reach * 0.001), reach * 8
+        thick = (unit or across / max(size)) * 1.5
+        for wire in self.wires:
+            if wire.thickness != thick:
+                wire.thickness = thick
+        self.camera.location = Vector(center) + normal * (reach * 3)
+        self.camera.rotation_euler = orientation.to_euler()
         light_position = orientation @ Vector((-0.55, 0.85, 1.0))
-        key.rotation_euler = (-light_position).to_track_quat("-Z", "Y").to_euler()
-        filename = name + ".png"
-        scene.render.filepath = str((args.out / filename).absolute())
-        if "FINISHED" not in bpy.ops.render.render(scene=scene.name, write_still=True):
-            raise RuntimeError(f"Render failed for {name}")
-        outputs.append(filename)
+        self.key.rotation_euler = (-light_position).to_track_quat("-Z", "Y").to_euler()
+        self.scene.render.filepath = str(path.absolute())
+        if "FINISHED" not in bpy.ops.render.render(scene=self.scene.name, write_still=True):
+            raise RuntimeError(f"Render failed for {path.stem}")
+
+
+def clay_views(snapshots, args, frame, views=None, frames=None, marks=None):
+    clay, outputs = Clay(snapshots, args.wire, marks), []
+    for name, direction in (views or VIEWS).items():
+        near = (frames or {}).get(name, frame)
+        clay.shoot(direction, near["center"], near["ortho_scale"], frame["ortho_scale"], (args.size, args.size), args.out / f"{name}.png")
+        outputs.append(f"{name}.png")
     return outputs
 
 

@@ -11,9 +11,10 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import select_objects
 from line_art import draw, enlarged
+from marks import coded
 from measure_sheet import grid_lines
 from sheet_view import open_study, pixels, save_picture
-from steps import Steps, require
+from steps import Steps, require, seal
 from study_sheet import step_for
 
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.3, 0.9)
@@ -108,7 +109,7 @@ def turned(stage, degrees, across, heights, unit, path):
     return painted[..., :3] * painted[..., 3:] + (1 - painted[..., 3:])
 
 
-def around(stage, path):
+def around(stage, path, save=save_picture):
     corners = np.array([list(c) for c in stage.corners])
     room = 0.03 * float(np.ptp(corners[:, 2]))
     heights = corners[:, 2].min() - room, corners[:, 2].max() + room
@@ -117,7 +118,7 @@ def around(stage, path):
     unit = max((heights[1] - heights[0]) / 900, sum(b - a for a, b in spans) / 2000)
     pictures = [turned(stage, degrees, span, heights, unit, path) for degrees, span in zip(AROUND, spans)]
     gap = np.full((len(pictures[0]), 6, 3), 0.6)
-    save_picture(np.concatenate([part for picture in pictures for part in (picture, gap)][:-1], axis=1), path)
+    save(np.concatenate([part for picture in pictures for part in (picture, gap)][:-1], axis=1), path)
 
 
 def lines_of(view, curves):
@@ -128,7 +129,7 @@ def lines_of(view, curves):
     return drawn + [line for line in view.drawing() if line[0] == "outline"]
 
 
-def panels(view, stage, box, path, curves=None, ruled=False):
+def panels(view, stage, box, path, curves=None, ruled=False, save=save_picture):
     x0, y0, x1, y1 = box
     zoom = int(np.clip(round(1000 / max(x1 - x0, y1 - y0)), 1, 16))
     painted = stage.shoot(view, box, zoom, path.with_name(f"{path.stem}-model.png"))
@@ -143,7 +144,7 @@ def panels(view, stage, box, path, curves=None, ruled=False):
     if ruled:
         grid_lines(lined, view, step_for(view, zoom), zoom, (x0, y0))
     gap = np.full((len(drawn), max(6, zoom), 3), 0.6)
-    save_picture(np.concatenate([drawn, gap, plain, gap, lined], axis=1), path)
+    save(np.concatenate([drawn, gap, plain, gap, lined], axis=1), path)
 
 
 def boxed(view, low, high):
@@ -152,7 +153,7 @@ def boxed(view, low, high):
     return (*low.tolist(), *high.tolist()) if (high - low > 4).all() else None
 
 
-def show(objects, views, folder, closes=(), curves=None, margin=8):
+def show(objects, views, folder, closes=(), curves=None, margin=8, save=save_picture):
     stage, curves, made = Stage(objects), curves or {}, []
     corners = np.array([list(c) for c in stage.corners])
     for view in views:
@@ -160,15 +161,15 @@ def show(objects, views, folder, closes=(), curves=None, margin=8):
         box = boxed(view, spots.min(axis=0) - margin, spots.max(axis=0) + margin)
         if box:
             made.append(f"{view.name}.png")
-            panels(view, stage, box, folder / made[-1], curves.get(view.name))
+            panels(view, stage, box, folder / made[-1], curves.get(view.name), save=save)
     made.append("turned.png")
-    around(stage, folder / made[-1])
+    around(stage, folder / made[-1], save)
     by_name = {view.name: view for view in views}
     for number, (name, a0, a1, z0, z1) in enumerate(closes, 1):
         if name not in by_name:
             made.append(f"close-{number}-turned-{name}.png")
             path = folder / made[-1]
-            save_picture(turned(stage, float(name), (a0, a1), (z0, z1), max(a1 - a0, z1 - z0) / 900, path), path)
+            save(turned(stage, float(name), (a0, a1), (z0, z1), max(a1 - a0, z1 - z0) / 900, path), path)
             continue
         view = by_name[name]
         spots = np.array([view.to_pixel(a, z) for a in (a0, a1) for z in (z0, z1)])
@@ -176,7 +177,7 @@ def show(objects, views, folder, closes=(), curves=None, margin=8):
         if box is None:
             raise ValueError(f"--close {name}: the area lies outside the view")
         made.append(f"close-{number}-{name}.png")
-        panels(view, stage, box, folder / made[-1], curves.get(name), ruled=True)
+        panels(view, stage, box, folder / made[-1], curves.get(name), True, save)
     return made
 
 
@@ -225,11 +226,18 @@ def main():
     if not selected:
         raise ValueError("No visible mesh in the requested scope")
     args.out.mkdir(parents=True)
-    print("Open every picture: " + ", ".join(str(args.out / name) for name in show(selected, views, args.out, args.close, curves)))
+    seals = {}
+
+    def save(picture, path):
+        seals[path.name] = seal(f"{args.out.name} {path.name}", coded(picture, path))
+
+    made = show(selected, views, args.out, args.close, curves, save=save_picture if args.finished else save)
+    print("Open every picture: " + ", ".join(str(args.out / name) for name in made))
     if not args.finished:
         steps = Steps(args.study)
-        steps.note(overlay=[obj.name for obj in selected])
-        print(steps.next_step())
+        steps.note(overlay=[obj.name for obj in selected], run=str(args.out.resolve()), seals=seals)
+        steps.open_run(args.out)
+        print(steps.closing())
 
 
 if __name__ == "__main__":

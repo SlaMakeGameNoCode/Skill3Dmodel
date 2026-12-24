@@ -1,5 +1,7 @@
 import argparse
+import copy
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -8,17 +10,23 @@ import numpy as np
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import edge_flow
 import soundness
-from blender_review import array, select_objects
-from head_check import Shape, Studio, aligned, head_marks, labelled_row, middle_of, over_ground, snapshot
+from blender_review import Clay, array, poor_quads, select_objects, suppress_modifiers
+from head_check import Shape, Studio, aligned, bald_head, base_mesh, head_marks, labelled_row, middle_of, on_face, over_ground, snapshot
+from marks import alike, coarse, coded, differing, glyphs, label_spot, on_empty, outline_box, overlapping, size_for, surface_of, touched, write_code
 from overlay import Stage, Turned, without_ink
-from sheet_view import open_study, pixels, read_others, save_picture
-from steps import Steps, fingerprint, listed, numbered, printed_number
-from study_sheet import LABEL, WIDE, layout, paint, ruled, side_by_side, with_number
+from sheet_view import open_study, pixels, read_others
+from steps import Steps, fingerprint, fresh_code, listed, numbered, seal
+from study_sheet import WIDE, bands, layout, paint, ruled, side_by_side
 
 LOOSE = 0.001
-CHANGED = 0.1, 0.0005
 ROWS, SIZE = 2, 620
+FINE = 3
+BARE = "^(Outline|Subdivision)$"
+FACE_TURNS, TURNS = (0, 40), (45, 225)
+FACE_LINES = "loops round the eyes", "loops round the mouth", "the rest of the face"
+LINE = 3
 
 
 def painted(objects):
@@ -59,10 +67,18 @@ def over_white(rgba):
     return rgba[..., :3] * rgba[..., 3:] + (1 - rgba[..., 3:])
 
 
+def posed(view):
+    if "turn" not in view.entry:
+        return view
+    own, side = copy.copy(view), Turned(view.entry["turn"], view.unit)
+    own.right, own.toward = side.right, side.toward
+    return own
+
+
 def photographed(stage, rows, folder):
     groups, found = {}, {}
     for view, zoom, box in (tile for row in rows for tile in row):
-        groups.setdefault((view.name, zoom), (view, []))[1].append(box)
+        groups.setdefault((view.name, zoom), (posed(view), []))[1].append(box)
     for (name, zoom), (view, boxes) in groups.items():
         (a, b), (c, d) = np.min(boxes, axis=0)[:2].tolist(), np.max(boxes, axis=0)[2:].tolist()
         x0, y0 = view.box[:2]
@@ -77,13 +93,14 @@ def compared(row, shots):
         x0, y0, x1, y1 = (zoom * n for n in (box[0] - a, box[1] - b, box[2] - a, box[3] - b))
         drawn.append(ruled(paint(view, {}, zoom, box, False), view, zoom, box))
         model.append(ruled(whole[y0:y1, x0:x1].copy(), view, zoom, box))
+    starts = np.cumsum([0] + [tile.shape[1] + 10 for tile in drawn[:-1]]).tolist()
     above, below = side_by_side(drawn), side_by_side(model)
     if above.shape[1] * 2 + 10 <= WIDE:
-        return side_by_side([above, below])
-    return np.concatenate([above, np.full((10, above.shape[1], 3), 0.1), below])
+        return side_by_side([above, below]), [((x, 0), (x + above.shape[1] + 10, 0)) for x in starts]
+    return np.concatenate([above, np.full((10, above.shape[1], 3), 0.1), below]), [((x, 0), (x, above.shape[0] + 10)) for x in starts]
 
 
-def frames(stage, head, levels):
+def frames_of(stage, head, levels):
     corners = np.array([list(corner) for corner in stage.corners])
     low, high = corners.min(axis=0), corners.max(axis=0)
     whole = Colored(stage, (low + high) / 2, 1.04 * float((high - low).max()))
@@ -97,7 +114,7 @@ def frames(stage, head, levels):
 
 
 def angled(stage, others, head, levels, folder):
-    whole, near, middle = frames(stage, head, levels)
+    whole, near, middle = frames_of(stage, head, levels)
     for first in range(0, len(others), ROWS):
         some, rows = others[first : first + ROWS], []
         for other in some:
@@ -109,32 +126,165 @@ def angled(stage, others, head, levels, folder):
         yield f"angles-{first // ROWS + 1}.png", [other.name for other in some], np.concatenate(rows[:-1])
 
 
-def pictures_of(stage, objects, steps, views, study, folder):
+def stacked(tiles):
+    wide = max(tile.shape[1] for tile in tiles)
+    above, below = (np.pad(tile, ((0, 0), (0, wide - tile.shape[1]), (0, 0)), constant_values=1.0) for tile in tiles)
+    return np.concatenate([above, np.full((10, wide, 3), 0.35), below])
+
+
+def wired(objects, views, figures, face, folder):
+    if any(re.search(BARE, m.name) for obj in objects for m in obj.modifiers):
+        suppress_modifiers(objects, BARE)
+    deps = bpy.context.evaluated_depsgraph_get()
+    shots, marks, points = [], [], []
+    for obj in objects:
+        ev = obj.evaluated_get(deps)
+        marks.append(poor_quads(obj, ev, edge_flow))
+        shots.append((bpy.data.meshes.new_from_object(ev, depsgraph=deps), ev.matrix_world.copy()))
+        matrix = np.array(ev.matrix_world)
+        points.append(array(shots[-1][0].vertices, "co", 3, np.float32) @ matrix[:3, :3].T + matrix[:3, 3])
+    clay = Clay(shots, wire=True, marks=marks, samples=6)
+    clay.scene.render.use_persistent_data = True
+    reach = float(np.ptp(np.concatenate(points), axis=0).max())
+    everything, groups = set(range(len(objects))), {}
+    for order, (label, low, high) in enumerate(bands(views, figures), 1):
+        chosen = face if label == "face" and face else everything
+        near = np.concatenate([points[k][(points[k][:, 2] > low) & (points[k][:, 2] < high)] for k in sorted(chosen)])
+        if len(near) < 4:
+            continue
+        shown = []
+        for turn in FACE_TURNS if label == "face" else TURNS:
+            view = Turned(turn, 1)
+            across = near @ np.array(view.right)
+            left, right = float(across.min()), float(across.max())
+            center = view.right * ((left + right) / 2) + view.toward * float((near @ np.array(view.toward)).mean()) + Vector((0, 0, (low + high) / 2))
+            shown.append((view.toward, center, 1.04 * (right - left), high - low))
+        groups.setdefault(label == "face", []).append((f"{order:02d}-{label}-wire.png", chosen, shown))
+    for close, group in groups.items():
+        limit = (WIDE / 2 - 10, 900) if close else (WIDE, 640)
+        unit = max(length / most for _, _, shown in group for *_, wide, tall in shown for length, most in zip((wide, tall), limit))
+        for name, chosen, shown in group:
+            clay.show_only(chosen)
+            tiles = []
+            for toward, center, wide, tall in shown:
+                size, path = (max(8, round(wide / unit)), max(8, round(tall / unit))), folder / "wire.png"
+                clay.shoot(toward, center, max(size) * unit, reach, size, path, unit)
+                tiles.append(over_white(pixels(path)))
+                path.unlink()
+            yield name, list(FACE_LINES) if close else ["wireframe"], side_by_side(tiles) if close else stacked(tiles)
+
+
+class Looks:
+    def __init__(self, steps):
+        self.folder, notes = steps.folder, steps.notes("look")
+        self.first, self.last = (self.load(notes[k]["file"]) if notes else {} for k in (0, -1))
+        self.before, self.file, self.now = steps.looks(), f"looks/{len(notes) + 1:02d}.npz", {}
+
+    def load(self, file):
+        path = self.folder / file
+        if not path.is_file():
+            return {}
+        with np.load(path) as data:
+            return {name: data[name] for name in data.files}
+
+    def seen(self, view, model):
+        self.now[f"view {view.name}"] = (np.clip(model, 0, 1) * 255).round().astype(np.uint8)
+
+    def earlier(self, view):
+        found = self.first.get(f"view {view.name}")
+        return None if found is None else found.astype(np.float32) / 255
+
+    def unchanged(self, name, picture, frames):
+        blocks = self.now[f"picture {name}"] = coarse(picture)
+        last = self.before.get(name)
+        if not last or not alike(blocks, self.last.get(f"picture {name}")) or not Path(last["picture"]).is_file():
+            return False
+        return all(any(own["view"] == patch["view"] and overlapping(own["box"], patch["box"]) for own in last["frames"]) for patch in frames)
+
+    def changed(self, name):
+        first = self.first.get(f"picture {name}")
+        return first is not None and not alike(self.now[f"picture {name}"], first)
+
+    def save(self):
+        path = self.folder / self.file
+        path.parent.mkdir(exist_ok=True)
+        np.savez_compressed(path, **self.now)
+
+
+def measured(stage, views, looks, folder):
+    chin = [view.place(*view.sheet["landmarks"]["Chin"])[1] for view in views if "Chin" in view.sheet["landmarks"]]
+    found = []
+    for view in views:
+        if view.entry.get("perspective"):
+            continue
+        x0, y0, x1, y1 = view.box
+        shot = stage.shoot(view, view.box, FINE, folder / "part.png")
+        model = on_empty(shot.reshape(y1 - y0, FINE, x1 - x0, FINE, 4).mean(axis=(1, 3)))
+        looks.seen(view, model)
+        before = looks.earlier(view)
+        found += [{**patch, "view": view.name, "tried": touched(patch, model, before)} for patch in differing(view, model, float(np.mean(chin)) if chin else None)]
+    return found
+
+
+def tile_for(box, view, seen):
+    best = None
+    for name, row in seen:
+        for place, (own, zoom, tile) in enumerate(row):
+            share = overlapping(box, tile) / surface_of(box) if own.name == view else 0
+            if share and (best is None or (round(share, 1), zoom) > best[0]):
+                best = (round(share, 1), zoom), name, place
+    return best and best[1:]
+
+
+def on_picture(box, tile, corner):
+    _, zoom, own = tile
+    (x0, y0), (x1, y1) = (np.clip(np.array(p) - own[:2], 0, np.array(own[2:]) - own[:2]) * zoom + corner for p in (box[:2], box[2:]))
+    return [int(x0), int(y0), int(x1), int(y1)]
+
+
+def framed(picture, name, row, places, chosen):
+    size = size_for(picture)
+    height, width = glyphs("C" * 5, size).shape
+    frames, taken, labels = [], [], []
+    for number, (patch, place) in enumerate(chosen, 1):
+        pairs = [[on_picture(patch["box"], row[place], corner) for corner in places[place]]]
+        if patch["twin"]:
+            for k, tile in enumerate(row):
+                if tile[0].name == patch["view"] and overlapping(patch["twin"], tile[2]) > 0.5 * surface_of(patch["twin"]):
+                    pairs.append([on_picture(patch["twin"], tile, corner) for corner in places[k]])
+                    break
+        taken += [box for pair in pairs for box in pair]
+        labels.append(pairs[0][1])
+        frames.append({"number": number, "view": patch["view"], "box": patch["box"], "worth": round(patch["worth"], 1), "tried": patch["tried"], "spots": pairs[0]})
+    for box in taken:
+        outline_box(picture, box, LINE)
+    for frame, box in zip(frames, labels):
+        code = fresh_code()
+        x, y = label_spot(picture, box, height, width, taken)
+        write_code(picture, code, x, y, size)
+        taken.append([x, y, x + width, y + height])
+        frame["seal"] = seal(f"{name} {frame['number']}", code)
+    return frames, taken
+
+
+def beside_the_sheet(stage, steps, views, study, folder):
     seen = []
     for name, label, row in layout(views, study["figures"]):
-        row = [tile for tile in row if not tile[0].entry.get("perspective")]
         if any(label != "face" or (view.side != "back" and not view.entry.get("check_only")) for view, *_ in row):
             seen.append((name, row))
-    shots = photographed(stage, [row for _, row in seen], folder)
-    for name, row in seen:
-        yield name, steps.items_of(name), compared(row, shots)
-    others = [other for other in read_others(steps.folder / study["views_file"]) if other.turn is not None]
-    if others:
-        yield from angled(stage, others, *head_marks(objects, steps), folder)
+    return seen, photographed(stage, [row for _, row in seen], folder) if seen else {}
 
 
-def same_picture(path, picture):
-    if not path.is_file():
-        return False
-    before = pixels(path)[LABEL:, :, :3]
-    height, width = picture.shape[:2]
-    if before.shape[0] != height or before.shape[1] < width:
-        return False
-    return bool((np.abs(before[:, :width] - picture).max(axis=2) > CHANGED[0]).mean() < CHANGED[1])
+def on_the_face(objects, steps):
+    head, levels = head_marks(objects, steps)
+    if not head or not levels:
+        return None
+    marks = {"levels": levels, "ear_front": float(base_mesh(head)[0][:, 1].mean())}
+    return {number for number, obj in enumerate(objects) if obj is head or on_face(base_mesh(obj)[0], marks)}
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Set every part of the finished figure beside the same part of the sheet, enlarged, and open a line for each item.")
+    p = argparse.ArgumentParser(description="Set every part of the finished figure beside the same part of the sheet, enlarged, frame what differs, and open a line for each item.")
     p.add_argument("--study", type=Path, required=True, help="Directory written by study_sheet.py")
     p.add_argument("--out", type=Path, required=True, help="New directory")
     p.add_argument("--flat", action="store_true", help="The character keeps flat colors, so nothing will be projected")
@@ -154,34 +304,56 @@ def main():
     objects, _ = select_objects(bpy.context.scene, args)
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
-    reasons = steps.before_look([obj.name for obj in objects])
+    reasons = steps.before_look([obj.name for obj in objects]) + bald_head(objects, steps)
     if not painted(objects) and not args.flat:
         reasons.append("Step 12, colors: project the sheet with project_colors.py first, so that you look at the figure the user gets. A character that keeps flat colors takes --flat")
     if reasons:
         raise ValueError(f"Not yet. Compare the parts once the whole figure stands.\n{numbered(reasons)}")
-    model = fingerprint(bpy.data.filepath)
+    model, looks = fingerprint(bpy.data.filepath), Looks(steps)
     stage = Stage(objects)
     stage.scene.render.use_persistent_data, stage.scene.cycles.samples = True, 4
     args.out.mkdir(parents=True)
-    before, areas = steps.looks(), {}
-    for name, items, picture in pictures_of(stage, objects, steps, views, study, args.out):
-        last = before.get(name)
-        kept = bool(last) and same_picture(Path(last["picture"]), picture)
-        source = last["from"] if kept else model
-        areas[name] = {"picture": str((args.out / name).resolve()), "from": source, "items": items}
-        with_number(picture, printed_number(name, [source]), args.out / name)
-    fresh = steps.open_looks(model, areas)
-    same = [name for name in areas if name not in fresh]
-    print(f"{len(areas)} pictures in {args.out}. Each shows the sheet first and the same area of your model below or beside it")
-    if same:
-        print(f"{len(same)} did not change since you read them, and their lines are kept: {listed(same, 40)}")
-    posed = [view.name for view in views if view.entry.get("perspective")]
-    if posed:
-        print(f"Drawn in perspective: {', '.join(posed)}. Render the model from the source camera and set it beside that picture yourself, area by area")
-    loose = hanging(objects)
+    areas = {}
+
+    def keep(name, items, picture, row=(), places=(), chosen=(), wire=False):
+        kept, path = looks.unchanged(name, picture, [patch for patch, _ in chosen]), (args.out / name).resolve()
+        own = {"items": items, "tried": looks.changed(name), "wire": wire, "kept": kept, "picture": str(path)}
+        if kept:
+            shutil.copyfile(looks.before[name]["picture"], path)
+            areas[name] = {**own, "seal": looks.before[name]["seal"], "frames": looks.before[name]["frames"]}
+            return
+        frames, taken = framed(picture, name, row, places, chosen)
+        areas[name] = {**own, "seal": seal(name, coded(picture, path, taken)), "frames": frames}
+
+    patches = measured(stage, views, looks, args.out)
+    seen, shots = beside_the_sheet(stage, steps, views, study, args.out)
+    homes = [(patch, tile_for(patch["box"], patch["view"], seen)) for patch in patches]
+    for name, row in seen:
+        keep(name, steps.items_of(name), *(lambda made: (made[0], row, made[1]))(compared(row, shots)), [(patch, home[1]) for patch, home in homes if home and home[0] == name])
+    others = [other for other in read_others(steps.views) if other.turn is not None]
+    if others:
+        for name, items, picture in angled(stage, others, *head_marks(objects, steps), args.out):
+            keep(name, items, picture)
+    loose, face = hanging(objects), on_the_face(objects, steps)
+    for name, items, picture in wired(objects, views, study["figures"], face, args.out):
+        keep(name, items, picture, wire=True)
+    looks.save()
+    kept = [name for name, area in areas.items() if area["kept"]]
+    before = sum(len(area["frames"]) for area in looks.before.values())
+    dropped = steps.open_looks(model, areas, looks.file)
+    count = sum(len(area["frames"]) for area in areas.values())
+    print(f"{len(areas)} pictures in {args.out}. Each shows the sheet first and the same area of your model below or beside it. Those that end in -wire show the mesh from two sides, bad quads red")
+    print(f"{count} areas are framed in pink, because color or outline differ there by measurement" + (f". At the last look it was {before}" if looks.before else ""))
+    if kept:
+        print(f"{len(kept)} pictures did not change since you read them, and their lines are kept: {listed(kept, 40)}")
+    if dropped:
+        print("These lines belonged to frames that were drawn anew. Write the ones that still hold behind the new codes:\n" + "\n".join(f"- {line}" for line in dropped))
+    slanted = [view.name for view in views if view.entry.get("perspective")]
+    if slanted:
+        print(f"Drawn in perspective: {', '.join(slanted)}. The model stands beside it from the same side without perspective, so nothing is framed there and your eye decides. Look at it from the source camera too")
     if loose:
         print("These parts hang free, nothing touches or surrounds them. Seat each on the part that carries it: " + "; ".join(told(name, row) for name, row in loose.items()))
-    print(steps.next_step(), flush=True)
+    print(steps.closing(), flush=True)
 
 
 if __name__ == "__main__":

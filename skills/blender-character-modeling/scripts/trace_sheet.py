@@ -9,9 +9,10 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from drawn_curves import draw_over, read_rough
+from marks import coded
 from measure_sheet import grid_lines
 from sheet_view import open_study, save_picture
-from steps import Steps
+from steps import Steps, seal
 from study_sheet import paint, step_for
 
 ON_LINE = 0.7
@@ -41,7 +42,7 @@ def parse_args():
     return args
 
 
-def enlarge(view, curves, box, step, path):
+def enlarge(view, curves, box, step, path, save=save_picture):
     a0, a1, z0, z1 = box
     corners = [np.array(view.to_pixel(a, z)) - view.box[:2] for a in (a0, a1) for z in (z0, z1)]
     low = np.maximum(np.floor(np.min(corners, axis=0)).astype(int), 0)
@@ -51,7 +52,7 @@ def enlarge(view, curves, box, step, path):
     zoom = int(np.clip(round(1300 / (high - low).max()), 2, 24))
     picture = paint(view, curves, zoom, (*low, *high), detected=False)
     grid_lines(picture, view, step or step_for(view, zoom), zoom, low + view.box[:2])
-    save_picture(picture, path)
+    save(picture, path)
 
 
 def main():
@@ -64,16 +65,21 @@ def main():
             raise ValueError(f"--close: no view is named {name!r}. Views: {sorted(names)}")
     result = {view.name: {"view": view.side, "unit": view.unit, "curves": draw_over(view, rough.get(view.name, {}))} for view in views}
     args.out.mkdir(parents=True)
+    seals = {}
+
+    def save(picture, path):
+        seals[path.name] = seal(f"{args.out.name} {path.name}", coded(picture, path))
+
     for view in views:
         curves = result[view.name]["curves"]
         zoom = int(np.clip(round(1500 / max(view.mask.shape)), 1, 8))
-        save_picture(paint(view, curves, zoom, detected=False), args.out / f"{view.name}.png")
+        save(paint(view, curves, zoom, detected=False), args.out / f"{view.name}.png")
         print(f"{view.name}: " + (", ".join(f"{number} {name}" for number, name in enumerate(curves, 1)) or "no curves"))
         for name, curve in curves.items():
             if curve["on_a_line"] < ON_LINE and curve["snap"] != "none":
                 print(f'  look at {name}: {curve["on_a_line"]:.0%} of it lies on a drawn line')
     for count, (name, a0, a1, z0, z1, step) in enumerate(args.close, 1):
-        enlarge(names[name], result[name]["curves"], (a0, a1, z0, z1), step, args.out / f"close-{count}-{name}.png")
+        enlarge(names[name], result[name]["curves"], (a0, a1, z0, z1), step, args.out / f"close-{count}-{name}.png", save)
     with (args.out / "curves.json").open("x", encoding="utf-8") as fp:
         json.dump({
             "height": study["height"],
@@ -81,9 +87,11 @@ def main():
             "views": result,
         }, fp, indent=1, ensure_ascii=False, allow_nan=False)
         fp.write("\n")
-    Steps(args.study).note(curves={view.name: list(result[view.name]["curves"]) for view in views})
+    steps = Steps(args.study)
+    steps.note(curves={view.name: list(result[view.name]["curves"]) for view in views}, run=str(args.out.resolve()), seals=seals)
+    steps.open_run(args.out)
     print(f"Open every picture in {args.out} and compare each curve with the line under it")
-    print(Steps(args.study).next_step())
+    print(steps.closing())
 
 
 if __name__ == "__main__":

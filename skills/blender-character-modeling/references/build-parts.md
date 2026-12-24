@@ -32,6 +32,8 @@ on build-01.blend blender_review --exclude-modifier '^(Outline|Subdivision)$' --
 
 `overlay.py` writes one picture per view with three panels: the reference, the model, and the lines of the picture over the model. `turned.png` shows the four three-quarter sides. `--close VIEW,A0,A1,Z0,Z1` enlarges an area under a grid in Blender units, so the gap between a line and the model is read off as the number to change. VIEW is a view of the sheet or degrees round the model: 45 is its front left. `--curves face-01/curves.json` shows your own curves in place of the lines found in the picture.
 
+A code stands in each of these pictures. While you nudge single parts, look and go on. Once the file holds every part, open all pictures of one last run and write their codes under `## Runs` in `items.md`, as in `- look-09: K7PTX C3RNH LMY9F T4KXP`. A part counts as compared once it was in such a run.
+
 ## One part at a time
 
 Open [its pictures](pictures.md) first and read the page beside them.
@@ -40,7 +42,7 @@ Open [its pictures](pictures.md) first and read the page beside them.
 2. Build, then open the overlay in every view that shows the part and one turned close-up.
 3. Where the line leaves the model, change that number by the gap you see. Do this once or twice.
 4. Open its wireframe. Bad quads are red. Say in words what the loops follow at each opening, joint, border and tip, and compare with the [loop table](sculpt-and-deformation.md#close-and-join-a-quad-cage). Repair it once.
-5. End the line of the item in `items.md` with the objects that carry it, such as `-> Belt, Belt loop`. An item painted into a texture ends with `-> texture`, one you leave out with `-> left out:` and the reason.
+5. End the line of the item in `items.md` with the objects that carry it, such as `-> Belt, Belt loop`. An item painted into a texture ends with `-> texture`, one the user does not want with `-> left out: user: ` and their words. A part that no view shows, such as a sock inside a boot, takes `-> left out: ` and that reason.
 6. Write what is left under `## Leftovers` in `items.md` with the part and the place, and start the next part.
 
 Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. With the rows of every part read and the head standing, you can also type all other parts before the next build and take the leftovers from its overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the head check, then the overlay and the wireframe after the hair and for the whole figure, and keep building while they look.
@@ -53,7 +55,7 @@ Do this on the first build that holds every part, before any detail. The eye pas
 on build-05.blend outline_check --study "$PWD/study" --out "$PWD/outline-01"
 ```
 
-Open `lines.png`, sheet in red and model in blue. Under `Outline` in `items.md` copy the number printed above it, write for every view where the lines part and which numbers you changed for it, and behind `user:` what the user said to the picture. `outline.md` has the edges at every height in the units you type, and how far the model stands out on each side.
+Open `lines.png`, sheet in red and model in blue. Under `Outline` in `items.md` write the code that stands in it, for every view where the lines part and which numbers you changed for it, and behind `user:` what the user said to the picture. `outline.md` has the edges at every height in the units you type, and how far the model stands out on each side.
 
 | You see | Change |
 | --- | --- |
@@ -138,9 +140,9 @@ The upper row is your head, here the one of the cheongsam, the lower one the hum
 on build-01-head.blend head_check --study "$PWD/study" --out "$PWD/head-01"
 ```
 
-`Figure.save` writes `<name>-head.blend` by itself, with the head and what lies on the face, while the check is open. So the character script can hold every part from the start.
+`Figure.save` writes `<name>-head.blend` by itself, with the head and what lies on the face, while the check is open. So the character script can hold every part from the start. A build without a head from `head(face)` is called `<name>-unchecked.blend` until the head you built is checked with `--head` and `--levels`, or the line `- none: ` under `Bald head` says why the character has no human face.
 
-`head.png` shows your head at 0, 20, 40, 60 and 90 degrees, a human head at the same angles below it, then every angled picture of the character with the outline of your head in red. Compare each pair of pictures. Write the number printed above the picture and one line for 20, 40 and 60 degrees under `Bald head` in `items.md`, and behind `user:` what the user said to it, or `shown, no answer yet`.
+`head.png` shows your head at 0, 20, 40, 60 and 90 degrees, a human head at the same angles below it, then every angled picture of the character with the outline of your head in red. Compare each pair of pictures. Write the code that stands in the picture and one line for 20, 40 and 60 degrees under `Bald head` in `items.md`, and behind `user:` what the user said to it, or `shown, no answer yet`.
 
 **The human head is the measure of form, not of size.** It is wider and flatter in front than a drawn one. When the face comes out big, shrink it by its outline: the check prints how far it stands outside the drawn lines and how far the cheek stands past the eye socket, and the red line shows the rest. Pull in the line or lower the row at that height, and keep the cheek past the socket.
 
@@ -160,7 +162,7 @@ At 90 degrees a red line shows a human skull of the height of yours. Hair hides 
 | Flat as a mask between the eyes and the cheekbones | Lower 5 and 15 in `nose` and `eye` |
 | The red outline stands outside the drawn cheek | Lower 30 and 50 at that height, or pull in `Jaw` |
 
-One or two rounds are enough. A later nudge under a fortieth of the way from chin to eye keeps the check. A bigger one asks for it again. Your lines stay in `items.md` then: copy the new number and correct what no longer holds.
+One or two rounds are enough. A later nudge under a fortieth of the way from chin to eye keeps the check. A bigger one asks for it again. Your lines stay in `items.md` then: write the new code and correct what no longer holds.
 
 ## Hair
 
@@ -215,11 +217,29 @@ The sheet stands on the left, the model on the right, under one grid. The outlin
 on painted-12.blend part_check --study "$PWD/study" --out "$PWD/parts-01"
 ```
 
-`part_check.py` photographs the finished figure in the frame of every close-up of the study, so each picture shows the sheet first and the same area of your model below or beside it, under one grid. `angles-1.png` does the same with the angled pictures you were given. In `items.md` it opens one heading `Look <picture>` per picture, with a line for each item listed in that close-up and one for `the rest`.
+`part_check.py` photographs the finished figure in the frame of every close-up of the study, so each picture shows the sheet first and the same area of your model below or beside it, under one grid. `angles-1.png` does the same with the angled pictures you were given. A **pink frame** stands where color or outline differ by measurement, with a code of its own. The pictures that end in `-wire` show the mesh of the same area from two sides, bad quads red. In `items.md` the tool opens one heading `Look <picture>` per picture, with a line for each item listed in that close-up.
 
-1. Open every picture and copy the number printed above it. Go down its lines with the two halves before you. Write `same`, that one word alone, or what differs and where: `- Back locks: straight spikes, the sheet has four wide locks that curl inward at z 1.40`. Under `the rest` goes what no line names: a gap, a dent, a stain, a part that is missing.
-2. Change every number behind an open difference, build once, color it and run the tool again with a new `--out`. A picture that did not change keeps its number and its lines. The others ask for the new number: open them and correct the lines.
-3. After the second look, end what is still off with `-> stays: ` and the reason. The user reads these lines at the handover, so a difference you can correct in one build is corrected.
+1. Open every picture and write its code. Go down its lines with the two halves before you:
+
+| Line | Write |
+| --- | --- |
+| An item | `same`, that one word alone, or what differs and where: `- Back locks: straight spikes, the sheet has four wide locks that curl inward at z 1.40` |
+| Each pink frame, by its code | What differs inside it: `- KJ7KF: skin color from the arm printed on the back of the dress`. `same` is refused, because the tool measured a difference |
+| `stains, gaps and the rest` | What no other line names. The frames miss faint things: a stain a shade darker than the cloth, a dent, a hole, a strand that shows where it should not. Look for those yourself |
+| `wireframe`, or the loops round eyes and mouth | `good: ` and what the loops do, as in `good: three closed rings round each eye, even quads on the cheek`, or what is wrong |
+
+2. Change every number behind an open difference, build once, color it and run the tool again with a new `--out`. A picture that did not change keeps its code and its lines. The others ask for the new code. Lines of frames that were drawn anew are printed, so that you can write the ones that still hold behind the new codes.
+3. Correct until only differences are left that may stay.
+
+### What may stay
+
+End such a line with `-> stays: ` and the reason. The user reads it at the handover, beside a picture of the place. It counts in three cases:
+
+- **You corrected the place and it still differs.** The tool compares the place with your first look. A place that never changed since then has not been corrected.
+- **Two views of the sheet contradict each other.** Name both, as in `-> stays: front draws the hem at 0.46, back at 0.49, the model follows front`.
+- **The user said so**, as in `-> stays: user: ` and their words.
+
+"Simplified", "minor" or "good enough" is refused in every case.
 
 | Area | Seen too late in earlier runs |
 | --- | --- |

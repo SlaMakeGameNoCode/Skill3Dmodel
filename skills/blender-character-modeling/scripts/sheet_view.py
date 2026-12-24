@@ -14,7 +14,7 @@ from line_art import area, color_edges, contours, difference, enlarged, labelled
 from reference_stage import read_sheet
 
 SIDES = ("front", "back", "side_pos_x", "side_neg_x")
-VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "gaps", "shadow", "guide_rows", "tolerance", "mask", "check_only", "perspective"}
+VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "gaps", "shadow", "guide_rows", "tolerance", "mask", "check_only", "perspective", "turn"}
 OTHER_KEYS = {"name", "view", "image", "crop", "turn", "eye", "chin"}
 SHADOW = {"depth": 0.045, "dark": 0.55, "tint": 0.035}
 UNSURE = {"wide": 0.02, "off": 0.012}
@@ -207,6 +207,8 @@ def read_views(path, height, extra=()):
     for entry in entries:
         if set(entry) - known or entry.get("view") not in SIDES or not {"sheet", "image"} <= set(entry):
             raise ValueError(f"Check this view: {entry}. Known keys: {sorted(known)}, sides: {SIDES}")
+        if "turn" in entry and not (entry.get("perspective") and 0 <= entry["turn"] < 360):
+            raise ValueError(f"{entry.get('name', entry['view'])}: turn, from 0 to 360 degrees, goes with \"perspective\": true. 45 shows the front left of the character, whose nose points to screen left")
         options = argparse.Namespace(
             view=entry["view"],
             sheet=frame_of(entry["sheet"]) if isinstance(entry["sheet"], dict) else path.parent / entry["sheet"],
@@ -226,6 +228,7 @@ def read_views(path, height, extra=()):
             options.image, options.mask = path.parent / entry["mask"], True
             finished = SheetView(options)
             view.field, view.mask, view.unsure, view.shadow_px = finished.field, finished.mask, [], 0
+        view.source = path.parent / entry["image"]
         view.name = entry.get("name", entry["view"])
         view.entry = entry
         views.append(view)

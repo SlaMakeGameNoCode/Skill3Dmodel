@@ -297,11 +297,13 @@ class Figure:
 
     def beyond_the_head(self):
         bald = next((obj for obj in self.objects if "head" in obj), None)
-        if self.steps is None or bald is None:
+        if self.steps is None:
             return [], []
-        points = base_mesh(bald)[0]
         reasons = self.steps.before_parts()
-        far = 0 if reasons else moved(points, self.steps.notes("head")[-1]["head"])
+        if bald is None:
+            return reasons, []
+        points, checks = base_mesh(bald)[0], self.steps.notes("head")
+        far = moved(points, checks[-1]["head"]) if checks and not reasons else 0
         if far > MOVED:
             reasons = [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye since it was checked, so look at it again"]
         marks = json.loads(bald["head"])
@@ -311,6 +313,9 @@ class Figure:
         path = Path(path).resolve()
         bpy.context.view_layer.update()
         reasons, later = self.beyond_the_head()
+        unmarked = bool(reasons) and not any("head" in obj for obj in self.objects)
+        if unmarked:
+            path = path.with_name(f"{path.stem}-unchecked.blend")
         if reasons and later:
             names = sorted({obj.name.removesuffix(".L").removesuffix(".R") for obj in later})
             path = path.with_name(f"{path.stem}-head.blend")
@@ -325,12 +330,20 @@ class Figure:
         self.lay_out_uvs()
         bpy.ops.wm.save_as_mainfile(filepath=str(path))
         print(f"{path.name}: {len(self.objects)} meshes, {sum(len(obj.data.polygons) for obj in self.objects)} quads")
+        if unmarked:
+            run = self.steps.on_model("head_check", "--head", "NAME", "--levels", "CHIN,MOUTH,NOSE,EYE,BROW", "--out", path.parent / f"{path.stem}-check", model=path)
+            print(
+                f"Not yet, so this build is called {path.name}. {reasons[0].partition(' Run on the file')[0]}\nNo head built by head(face) is in it. Build it that way, or check the one you built: {run}\n"
+                f"A character without a human face takes the line `- none: ` and why, under Bald head in {self.steps.items}. The user reads it",
+                flush=True,
+            )
+            raise SystemExit(1)
         if reasons:
             run = self.steps.on_model("head_check", "--out", path.parent / f"{path.stem}-check", model=path)
             note = f"Not yet. The hair and everything after it wait for the step named below, so {path.name} holds the head and what lies on the face. {len(names)} parts are left out, first {', '.join(names[:4])}.\n" if later else ""
-            fresh = "copy the number" in reasons[0] or "Still empty" in reasons[0]
+            fresh = "copy the code" in reasons[0] or "Still empty" in reasons[0]
             print(note + reasons[0].partition(" Run on the file")[0] + ("" if fresh else f"\nCheck this file: {run}"), flush=True)
             if later:
                 raise SystemExit(1)
         elif self.steps:
-            print(self.steps.next_step())
+            print(self.steps.closing())
