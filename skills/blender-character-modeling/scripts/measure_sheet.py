@@ -9,7 +9,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from line_art import enlarged
 from sheet_view import add_options, check_options, save_picture, view_of
-from steps import Steps
+from steps import Steps,seal
+from workflow import reasons
 
 FONT = {
     "0": (7, 5, 5, 5, 7),
@@ -141,7 +142,7 @@ def write(paint, text, x, y, size, color):
                     paint[max(a, 0) : max(a + size, 0), max(b, 0) : max(b + size, 0)] = color
 
 
-def picture(view, lines, path):
+def picture(view, lines, path, save=save_picture):
     height, width = view.mask.shape
     zoom = int(np.clip(round(1500 / max(height, width)), 1, 8))
     left = 60
@@ -164,7 +165,7 @@ def picture(view, lines, path):
             if abs(y - shown) >= 13:
                 write(paint, str(line["label"][0]), 4, y, 2, (0.1, 0.1, 0.1))
                 shown = y
-    save_picture(paint, path)
+    save(paint, path)
 
 
 def grid_lines(paint, view, step, zoom, corner):
@@ -255,6 +256,11 @@ def slanted(view, args):
 
 def main():
     args = parse_args()
+    if args.study and args.rows:
+        steps=Steps(args.study)
+        steps.new_run(args.out)
+        if waiting:=reasons(steps,"3"):
+            raise ValueError(waiting[0])
     view = view_of(args)
     if args.grid:
         args.out.mkdir(parents=True)
@@ -287,7 +293,11 @@ def main():
         ],
     }
     args.out.mkdir(parents=True)
-    picture(view, lines, args.out / "lines.png")
+    seals={}
+    def capture(picture,path):
+        from marks import coded
+        seals[path.name]=seal(f"{args.out.name} {path.name}",coded(picture,path))
+    picture(view,lines,args.out/"lines.png",capture if args.study and args.rows else save_picture)
     with (args.out / "lines.json").open("x", encoding="utf-8") as fp:
         json.dump(report, fp, indent=1, allow_nan=False, ensure_ascii=False)
         fp.write("\n")
@@ -297,8 +307,8 @@ def main():
     for name, trace in traces.items():
         print(json.dumps({name: trace["table"], "check": trace["check"]}))
     if args.study and args.rows:
-        steps = Steps(args.study)
-        steps.note(rows=[[stop.start, stop.stop - 1, stop.step] for stop in args.rows], view=args.view)
+        steps.record_run(args.out,seals,[args.out/"lines.json"],review=False,rows=[[stop.start,stop.stop-1,stop.step] for stop in args.rows],
+                         sampled=sorted({line["at"] for line in lines if line["found"]}),view=args.view,source=steps.study["sources"][args.view])
         print(steps.closing())
 
 

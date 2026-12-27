@@ -177,8 +177,11 @@ def adrift(shapes, reach):
     size = [np.linalg.norm(np.cross(own[t[:, 1]] - own[t[:, 0]], own[t[:, 2]] - own[t[:, 0]]), axis=1).sum() for own, t, *_ in shapes]
     group = np.arange(len(shapes))
 
+    # Wide coplanar panels can touch without a single corner lying on the other panel.
+    samples=[np.vstack([pts, pts[tri].mean(axis=1)]) for pts,tri,*_ in shapes]
+
     def around(a, b, room):
-        return points[a][((points[a] > low[b] - room) & (points[a] < high[b] + room)).all(axis=1)].tolist()
+        return samples[a][((samples[a] > low[b] - room) & (samples[a] < high[b] + room)).all(axis=1)].tolist()
 
     def joined(a, b):
         apart = np.maximum(low[a] - high[b], low[b] - high[a]).max() > reach

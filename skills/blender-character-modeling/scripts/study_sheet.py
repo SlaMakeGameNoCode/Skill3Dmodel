@@ -1,8 +1,11 @@
 import argparse
 import json
 import os
+import time
 import sys
 from itertools import combinations
+
+
 from pathlib import Path
 
 import bpy
@@ -14,6 +17,9 @@ from measure_sheet import grid_lines, write
 from marks import coded
 from sheet_view import fingerprint, level_marks, pixels, read_others, read_views, spread
 from steps import HOW, PICTURES, VERSION, Steps, listed, numbered, seal, sheets
+from contract import source_keys, files, create
+from contour_check import catalog_lines
+from regions import catalogue
 
 COLORS = ((0.0, 0.62, 0.25), (0.85, 0.1, 0.75), (0.95, 0.5, 0.0), (0.0, 0.6, 0.75), (0.5, 0.25, 0.9))
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.25, 0.85)
@@ -61,13 +67,10 @@ def settled(views):
         )
 
 
-def flat_after_all(views):
-    claimed = [view.name for view in views if view.entry.get("perspective")]
-    if claimed and len({view.axis for view in views}) > 1:
-        raise ValueError(
-            f"{', '.join(claimed)}: the views from the front and from the side share one scale and their landmarks, so they are drawn without perspective. "
-            'Take "perspective" off, because no tool compares the model with a view that carries it'
-        )
+def check_cameras(views):
+    for view in views:
+        if view.entry.get("perspective") and not view.entry.get("camera"):
+            raise ValueError(f"{view.name}: specify the name of a fitted Blender perspective camera")
 
 
 def left_aside(views, others):
@@ -265,10 +268,24 @@ def main():
         raise ValueError(f"--only-sheet contradicts {args.views.name}, which lists {', '.join(other.name for other in others)}")
     views = read_views(args.views, args.height)
     settled(views)
-    boxes, marks, notes = hold_together(views)
-    flat_after_all(views)
+    check_cameras(views)
+    flat=[v for v in views if not v.entry.get("perspective")]
+    boxes, marks, notes = hold_together(flat) if flat else ({}, {}, [])
+    boxes.update({v.name:extent(v) for v in views if v not in flat})
+    keys=source_keys(args.views,pixels_only=True)
     beside = left_aside(views, others)
     args.out.mkdir(parents=True)
+    from source_agreement import compare
+    from source_info import inspect_sources
+    from sheet_view import entries_of
+    provenance=inspect_sources(args.views,entries_of(args.views))
+    create(args.out/"source-info.json",provenance)
+    pairs=compare(views,args.out)
+    create(args.out/"view-disagreements.json",pairs)
+    comparisons=[args.out/"source-info.json",args.out/"view-disagreements.json",*(args.out/p["overlay"] for p in pairs)]
+    for pair in pairs:
+        if any(q["over"]["clear"]>.025 for q in pair["directions"]):
+            notes.append(f"Check {pair['views']} registration and view-disagreements.json before modeling")
     lines = {}
     for view in views:
         zoom = int(np.clip(round(1500 / max(view.mask.shape)), 1, 8))
@@ -285,9 +302,19 @@ def main():
     drawn = {view.name: [[kind, simplified(p, 0.05).round(2).tolist()] for kind, p in view.drawing()] for view in views}
     with (args.out / "lines.json").open("x", encoding="utf-8") as fp:
         json.dump(drawn, fp, separators=(",", ":"))
+    create(args.out/"regions.json",{v.name:catalogue(v) for v in views})
+    create(args.out/"candidates.json",{v.name:list(catalog_lines(v)) for v in views})
     study = {
+        "sources": keys,
+        "calibration":source_keys(args.views),
         "version": VERSION,
+        "receipts":True,
+        "comparison":"view-disagreements.json",
+        "provenance":"source-info.json",
+        "started_at":time.time(),
+        "request_thread":os.environ.get("T3CODE_THREAD_ID"),
         "height": args.height,
+        "project_root":str(args.views.resolve().parent),
         "views_file": os.path.relpath(args.views.resolve(), args.out.resolve()),
         "views_sha256": fingerprint(args.views),
         "figures": {view.name: {"view": view.side, "check_only": bool(view.entry.get("check_only")), "perspective": bool(view.entry.get("perspective")), **boxes[view.name]} for view in views},
@@ -297,6 +324,7 @@ def main():
         "close_ups": made | lines,
         "sheets": show_how(args.out / HOW),
     }
+    study["evidence"]=files([*comparisons,args.out/"lines.json",args.out/"candidates.json",args.out/"regions.json",*(args.out/p for p in study["close_ups"]),*(args.out/HOW/p for p in study["sheets"])])
     with (args.out / "study.json").open("x", encoding="utf-8") as fp:
         json.dump(study, fp, indent=1, ensure_ascii=False, allow_nan=False)
         fp.write("\n")
@@ -309,7 +337,8 @@ def main():
     steps.open_list()
     steps.write_progress()
     print("A code of five characters stands somewhere in every picture, also in outline-<view>.png and in the pictures of how it is done. Open each one and look for it")
-    print(f"Then finish these steps. The parts can be built after them:\n{numbered(steps.before_build())}")
+    print(steps.next_step())
+    print("Active character "+steps.where())
 
 
 if __name__ == "__main__":

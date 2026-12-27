@@ -114,6 +114,92 @@ def select_objects(scene, args):
     return sorted(selected, key=lambda obj: obj.name), skipped
 
 
+def render_issue(obj):
+    """Explain any render geometry that a viewport mesh snapshot cannot prove."""
+    if obj.instance_type != 'NONE':
+        return f"{obj.instance_type} instance (make instances real)"
+    if obj.type in {"EMPTY","CAMERA","LIGHT","LIGHT_PROBE","SPEAKER","ARMATURE","LATTICE"}:
+        return None
+    if obj.type == "CURVE":
+        # A path with no faces can drive a rig. Never exempt bevels, planar fills,
+        # or generated geometry merely because Blender calls their source a path.
+        data = obj.data
+        if (data.dimensions == "3D" and not data.extrude and not data.bevel_depth
+                and data.bevel_object is None and not obj.modifiers and not obj.particle_systems):
+            return None
+    if obj.type != "MESH":
+        return f"{obj.type} geometry (convert to mesh)"
+    if not obj.visible_camera or obj.is_holdout or obj.is_shadow_catcher:
+        return "hidden from camera, holdout or shadow catcher"
+    if obj.particle_systems:
+        return "particle system (realize the rendered geometry)"
+    for mod in obj.modifiers:
+        if mod.show_render != mod.show_viewport:
+            return f"{mod.name} ({mod.type}) has different viewport and render visibility"
+        if not mod.show_render:
+            continue
+        if mod.type == "NODES":
+            return f"{mod.name} (realize instances and apply Geometry Nodes)"
+        if mod.type in {"SUBSURF","MULTIRES"} and mod.levels != mod.render_levels:
+            return f"{mod.name} has different viewport and render subdivision levels"
+    return None
+
+
+def character_objects(scene, args, *, drafting=False):
+    """Record the complete rendered scope, including indirect geometry.
+
+    A partially built unit may park later pieces in the viewport. From assembly
+    onward a visible piece that disappears on render is a delivery error too.
+    """
+    selected, skipped = select_objects(scene, args)
+    candidates = set()
+    problems = set()
+
+    def visit(layer, masked=False):
+        collection = layer.collection
+        if layer.exclude or collection.hide_render:
+            return
+        masked |= layer.holdout or layer.indirect_only
+        for obj in collection.objects:
+            if not obj.hide_render:
+                candidates.add(obj)
+                if masked and obj.type == "MESH":
+                    problems.add(f"{obj.name}: holdout or indirect-only collection")
+        for child in layer.children:
+            visit(child, masked)
+
+    for layer in scene.view_layers:
+        if layer.use or layer == bpy.context.view_layer:
+            visit(layer.layer_collection)
+    for obj in candidates:
+        if issue := render_issue(obj):
+            problems.add(f"{obj.name}: {issue}")
+    if not drafting:
+        for obj in scene.objects:
+            if obj not in candidates and obj.visible_get(view_layer=bpy.context.view_layer):
+                if obj.type == "MESH" or render_issue(obj):
+                    problems.add(f"{obj.name}: visible in the viewport but hidden from render")
+    if problems:
+        raise ValueError("Unchecked render geometry. Match the viewport to the delivered render "
+                         "in both source and candidate files. " + " | ".join(sorted(problems)))
+    renderable = {obj.name for obj in candidates if obj.type == "MESH"}
+    names = {obj.name for obj in selected}
+    missing = sorted(renderable - names)
+    if missing:
+        why = f"Collection {args.collection!r}" if args.collection else "Current viewport"
+        raise ValueError(f"{why} includes {len(names)}/{len(renderable)} renderable meshes. "
+                         f"Unchecked meshes: {', '.join(missing)}. Use the complete character and show "
+                         "every renderable mesh in the audit view. Filtered diagnostics cannot certify delivery")
+    if not names:
+        raise ValueError("No visible mesh to audit")
+    return selected, skipped
+
+
+def mesh_coverage(objects, collection=None):
+    names = sorted(obj.name for obj in objects)
+    return dict(collection=collection, checked=len(names), renderable=len(names), names=names)
+
+
 def suppress_modifiers(objects, pattern):
     """Disable selected viewport effects after frame evaluation in this process only."""
     match = re.compile(pattern)

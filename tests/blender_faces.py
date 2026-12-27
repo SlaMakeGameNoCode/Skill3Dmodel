@@ -9,7 +9,9 @@ from edge_flow import CORNER_LIMITS, corner_angles
 from head_cage import crossed
 from shape_kit import Drawing, Face, fitted, head, host, loft
 
-d = Drawing(drawing)
+sys.path.insert(0,str(Path(doll).parent.parent))
+from lesson import DollLines
+d = DollLines()
 F, S = "front", "side"
 source = Path(doll).read_text(encoding="utf-8")
 typed = {"host": host, "loft": loft}

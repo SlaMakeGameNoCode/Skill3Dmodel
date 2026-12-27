@@ -10,6 +10,9 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import array
+from contract import files,parts_of
+from workflow import Flow
+from geometry_check import fingerprint_mesh
 from line_art import contours, draw
 from marks import coded
 from measure_sheet import write
@@ -27,7 +30,6 @@ CUT = 0.08
 BEHIND = np.linspace(0.25, 0.60, 8)
 UP = np.concatenate([np.linspace(0.58, 0.96, 20), 1 - np.geomspace(0.03, 0.001, 8)])
 DOWN = np.concatenate([UP[::-1], np.linspace(0.56, 0.22, 18)])
-MOVED = 0.025
 ROUND = 5.0, 0.33
 GROUND = 0.36, 0.41, 0.47
 FRAME = -0.52, 2.48
@@ -80,15 +82,29 @@ def against_drawing(shape, marks):
     chin, eye = marks["levels"]["chin"], marks["levels"]["eye"]
     found = {}
     jaw = np.array(marks["jaw"])
-    for z in np.linspace(chin + 0.12 * (eye - chin), min(jaw[-1, 1], eye), 24):
+    # A horizontal cut through the chin tip also intersects the throat. Test the tip in
+    # the sagittal plane and start the independent left/right jaw cuts above the throat.
+    tall=eye-chin
+    line=np.array(marks["profile"])
+    a,b=shape.points[shape.edges[:,0]],shape.points[shape.edges[:,1]]
+    keep=(a[:,0]*b[:,0]<=0)&(a[:,0]!=b[:,0])
+    a,b=a[keep],b[keep]
+    middle=a+(b-a)*(a[:,0]/(a[:,0]-b[:,0]))[:,None]
+    tip=middle[(middle[:,1]<=line[0,0]+.04*tall)&(middle[:,2]<chin+.35*tall)]
+    if not len(tip):
+        raise ValueError("No central chin near the profile. Check the source scale, jaw and chin mark")
+    tip_z=float(tip[:,2].min())
+    found["chin_tip"]=[(tip_z-chin,tip_z)]
+    for z in np.linspace(chin+.10*tall, min(jaw[-1, 1], eye), 48):
         p = shape.cut(z)
         front = p[p[:, 1] < marks["ear_front"] - 0.15 * (eye - chin)]
         if len(front):
-            found.setdefault("front", []).append((float(np.abs(front[:, 0]).max() - np.interp(z, jaw[:, 1], jaw[:, 0])), float(z)))
-    line = np.array(marks["profile"])
-    for z in np.linspace(chin + 0.05 * (eye - chin), min(line[-1, 1], eye), 24):
+            for sign in (-1,1):
+                width=(sign*front[:,0]).max()
+                found.setdefault("front", []).append((float(width - np.interp(z, jaw[:, 1], jaw[:, 0])),float(z)))
+    for z in np.linspace(chin, min(line[-1, 1], eye), 48):
         found.setdefault("side", []).append((float(np.interp(z, line[:, 1], line[:, 0]) - shape.cut(z)[:, 1].min()), float(z)))
-    return {view: max(rows) for view, rows in found.items()}
+    return {view: max(rows,key=lambda hit:abs(hit[0])) for view, rows in found.items()}
 
 
 def middle_of(shape, levels):
@@ -389,9 +405,9 @@ def problems_of(found, tall, strays=(), theirs=None):
             "Let every column of the cheek table rise or fall evenly from row to row"
         )
     for view, (much, z) in found.get("bigger", {}).items():
-        if much > BIGGER * tall:
-            line = "Jaw" if view == "front" else "Profile"
-            out.append(f"The face is {much:.4f} bigger than the drawing in the {view} view at z {z:.3f}. Shrink it there until it lies on the {line} line")
+        if abs(much) > BIGGER * tall:
+            line = {"front":"Jaw","side":"Profile","chin_tip":"Chin tip"}[view]
+            out.append(f"Face offset {much:+.4f} in the {view} view at z {z:.3f}. Check both sides of the {line} line, including the chin tip")
     for name, deep in strays:
         out.append(
             f"{name} runs {deep:.4f} back along the side of the head at its outer end, towards the ear. Its last points lie at the very edge of the face, "
@@ -401,9 +417,20 @@ def problems_of(found, tall, strays=(), theirs=None):
 
 
 def explained(text):
-    if len(text.split()) < 4:
-        raise argparse.ArgumentTypeError("Say what differs from a human head and why it is right for this character")
-    return text
+    key,sep,reason=text.partition("=")
+    if not sep or not key.isdigit() or int(key)<1 or len(set(reason.lower().split()))<6:
+        raise argparse.ArgumentTypeError("Use --explain NUMBER=reference-specific reason for one anatomical proportion")
+    return int(key),reason.strip()
+
+
+def open_problems(problems,explanations):
+    accepted=dict(explanations)
+    if len(accepted)!=len(explanations) or len(set(accepted.values()))!=len(accepted):
+        raise ValueError("Use a separate, specific reason for each anatomical exception")
+    for i in accepted:
+        if i<1 or i>len(problems) or problems[i-1].startswith("Face offset "):
+            raise ValueError(f"Problem {i} cannot be excused. Correct measured jaw, profile and chin errors")
+    return [f"{i}. {message}" for i,message in enumerate(problems,1) if i not in accepted]
 
 
 def parse_args():
@@ -412,7 +439,7 @@ def parse_args():
     p.add_argument("--out", type=Path, required=True, help="New directory")
     p.add_argument("--head", help="Object to check. Defaults to the head that head(face) built")
     p.add_argument("--levels", help="CHIN,MOUTH,NOSE,EYE,BROW heights, for a head that was built another way")
-    p.add_argument("--explain", type=explained, help="Accept a number out of range, with the reason the user will read")
+    p.add_argument("--explain", type=explained, action="append", default=[], metavar="NUMBER=WHY", help="Explain one stylized anatomical proportion. Drawing offsets must be fixed")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     if not bpy.app.background or not bpy.data.filepath:
         p.error("Open the saved head in a separate background Blender process")
@@ -457,14 +484,21 @@ def bald_head(objects, steps):
     again = "Run head_check.py on this file again, with --head and --levels for a head that head(face) did not build"
     if not head:
         return [f"Step 7, bald head: {last['object']}, the head that was checked, is not in this file. {again}"]
-    far = moved(base_mesh(head)[0], last["head"])
-    return [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye after it was checked. {again}"] if far > MOVED else []
+    with without_ink(objects) as deps:
+        same=fingerprint_mesh(head,deps)==last["shape"]
+    return [] if same else [f"Step 7, bald head: the accepted shape changed. {again}"]
 
 
 def main():
     args = parse_args()
     steps = require(args.study)
+    flow=Flow(steps)
+    if flow.plan["profile"]!="human":
+        raise ValueError("For nonhuman anatomy use Structure and the measured identity cycle")
+    flow.active(parts_of(flow.plan,7)[0])
     head, marks, meshes = find_head(args)
+    with without_ink(meshes) as deps:
+        shape_stamp=fingerprint_mesh(head,deps)
     points, faces = snapshot([head])
     shape = Shape(points, faces)
     levels = marks["levels"]
@@ -476,7 +510,7 @@ def main():
     parts = [head] + [obj for obj, _ in drawn]
     strays = [(obj.name, deep) for obj, p in drawn if (deep := run_round(p, tall))]
     args.out.mkdir(parents=True)
-    others = [other for other in read_others(steps.folder / steps.study["views_file"]) if other.turn is not None]
+    others = [other for other in read_others(steps.views,steps.study.get("project_root")) if other.turn is not None]
     path, code = picture_of(*snapshot(parts), levels, others, args.out, middle_of(shape, levels), found["skull"])
     own, own_human = found["skull"], theirs["skull"]
     shares = ", ".join(f"{name} {own[name]:.0%} (human {own_human[name]:.0%}, wanted {low:.0%} to {high:.0%})" for name, (low, high) in SKULL.items())
@@ -485,18 +519,20 @@ def main():
     print(f"Cheek past the eye socket from 40 degrees: {found['cheek_over_socket']:+.1%} of chin to eye, human {theirs['cheek_over_socket']:+.1%}, wanted {CHEEK[0]:.0%} to {CHEEK[1]:.0%}")
     print(f"Hollows and ridges on the cheek: {found['dents']:.1f}, human {theirs['dents']:.1f}, wanted at most {DENTS}")
     for view, (much, z) in found.get("bigger", {}).items():
-        print(f"Against the drawing, {view}: at most {much:+.4f} bigger, at z {z:.3f}")
+        print(f"Against the drawing, {view}: largest signed offset {much:+.4f}, at z {z:.3f}")
     print(f"Open {path}. Top row: your head at {', '.join(map(str, TURNS))} degrees. Second row: a human head at the same angles. The red line at 90 degrees is a human skull of the height of yours")
     if others:
         print("Below: every other picture you were given beside the head at its angle, with the outline of the head in red where eye and chin are marked")
     problems = problems_of(found, tall, strays, theirs["skull"])
-    if problems and not args.explain:
-        print(f"NOT YET. Change the numbers, build the head and run this again, or say why it is right with --explain \"...\":\n{numbered(problems)}", flush=True)
+    unresolved=open_problems(problems,args.explain)
+    if unresolved:
+        print("NOT YET. Correct these issues. For one stylized anatomical departure use --explain NUMBER=WHY.\n"+"\n".join(unresolved),flush=True)
         sys.exit(1)
     saved = args.out / "head.npz"
     base, quads = base_mesh(head)
     np.savez_compressed(saved, points=base.astype(np.float32), faces=np.array(quads, dtype=np.int32), tall=tall)
-    steps.note(head=str(saved.resolve()), picture=str(path.resolve()), seal=seal("head", code), object=head.name, levels=levels, explained=args.explain)
+    steps.note(head=str(saved.resolve()), picture=str(path.resolve()), seal=seal("head", code), object=head.name, levels=levels, explained=[{"issue":problems[i-1],"reason":why} for i,why in args.explain],
+               key=flow.model_key(),shape=shape_stamp,files=files([saved,path,bpy.data.filepath]))
     again = steps.open_head()
     print(f"HEAD MEASURED. Now compare the rows with your own eyes: under {HEAD} in {steps.items} write the code that stands somewhere in the picture and a line for 20, 40 and 60 degrees")
     if again:

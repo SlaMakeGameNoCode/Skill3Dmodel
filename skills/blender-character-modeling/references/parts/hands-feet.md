@@ -1,5 +1,7 @@
 # Hands and feet
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 For step 9, and for the loops of hands and feet in steps 15 and 16. Hands usually come from the [parametric body](../parametric-body.md). Use this page to judge and bend them, to build one by hand, and to lay a light mesh. `(18)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `B2` name a panel of the picture above it.
 
 ## The form of a hand
@@ -24,7 +26,7 @@ A is the author's map over a game hand. Red: the arc of the knuckles and the arc
 | Round a finger | 12. The opening in the hand has the same 12 (18) |
 | Joint | Three rings that lie close on top and spread on the palm side (C). Straight rings pinch when the finger curls, B shows both. The middle ring may split into two on the palm side instead (65) |
 | Between two joints | None on a woman (D3). Two on a man, for the bulge of the joint (D2) (64) |
-| Behind the knuckles | One band of triangles that takes the count down to the sparse back of the hand (A) |
+| Behind the knuckles | Use a paired quad transition on HIGH. The triangle band in A is a LOW option away from bending creases. |
 | Web between two fingers | A short curved strip of its own that can stretch when the fingers spread |
 | Knuckle | Optional. A nearly square frame behind each finger, lifted very slightly (18) |
 | Nail | A border with edges of its own, about 6 quads. The front edge is cut free, so that the nail stands out over the flesh (18, 52) |
@@ -48,13 +50,13 @@ Folds of the joints and the shade beside a nail are mostly painted (54, 72, 75).
 
 ![A foot, form and counts](../pictures/09-foot.jpg)
 
-A is a game foot with the author's counts: 12 or 13 round a toe, 22 round the middle, 18 above the ankle bone, 17 at the top. The red frame marks the band of triangles behind the toes.
+**LOW example.** A is a game foot with the author's counts: 12 or 13 round a toe, 22 round the middle, 18 above the ankle bone, 17 at the top. The red frame marks the band of triangles behind the toes.
 
 - **The toes grow from an arc** from above and from the front (C). The big toe is longest, the others get shorter. The little toe is much the smallest and turned most (19, 87).
 - **Gaps between toes are narrow.** The tips may touch (19, 24).
 - **The height of the heel follows the shoe.** A foot in heels stands on toes and ball in one flat plane, with a strong arch. A bare foot lies nearly flat (19, 72, 75).
 - **The heel is round.** Give it a few more rows across than the back of the foot. The ankle bone is a small square pulled out, higher on the inner side.
-- **Toes are dense, the back of the foot is sparse** right behind them (D). Each gap has its own small group of triangles. The sole is left coarse (19, 63, 72).
+- **LOW only.** **Toes are dense, the back of the foot is sparse** right behind them (D). Each gap has its own small group of triangles. The sole is left coarse (19, 63, 72).
 - **The bones on the back of the foot are painted**: a light stripe from every toe, soft shade between them (B). The mesh does not carry them (19, 75).
 
 ![A foot from two hexagons and an octagon](../pictures/09-foot-order.jpg)

@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_review import select_objects, suppress_modifiers
 from sheet_view import add_options, check_options, pixels, save_picture, spread, view_of
 from steps import require
+from projection import camera_setup,perspective
 
 REACH = 24
 SCALES = (1.0, *(1 + sign * step / 200 for step in range(1, 13) for sign in (-1, 1)))
@@ -36,25 +37,41 @@ def parse_args():
 
 
 def render_side(objects, view, path, zoom=1, shaded=False):
+    # project_colors saves the open file after these renders. Retain only the
+    # original scenes, including any of the artist's own objects named Outline.
+    temporary = []
+
+    def track(block):
+        temporary.append(block)
+        return block
+
+    try:
+        return _render_side(objects, view, path, zoom, shaded, track)
+    finally:
+        if temporary:
+            bpy.data.batch_remove(ids=temporary)
+
+
+def _render_side(objects, view, path, zoom, shaded, track):
     x0, y0, x1, y1 = view.box
     size = x1 - x0, y1 - y0
     scale = max(size) * view.unit
     across, up = view.place((x0 + x1) / 2, (y0 + y1) / 2)
     center = view.right * across + Vector((0, 0, up))
     deps = bpy.context.evaluated_depsgraph_get()
-    scene = bpy.data.scenes.new("Outline")
+    scene = track(bpy.data.scenes.new("Outline"))
     corners = []
     for obj in objects:
         ev = obj.evaluated_get(deps)
-        mesh = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=shaded, depsgraph=deps)
+        mesh = track(bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=shaded, depsgraph=deps))
         mesh.transform(ev.matrix_world)
         if not shaded:
             mesh.materials.clear()
-        scene.collection.objects.link(bpy.data.objects.new("Outline", mesh))
+        scene.collection.objects.link(track(bpy.data.objects.new("Outline", mesh)))
         corners.extend(ev.matrix_world @ Vector(c) for c in ev.bound_box)
     depth = [c.dot(view.toward) for c in corners]
     room = max(max(depth) - min(depth), scale)
-    camera = bpy.data.objects.new("Outline", bpy.data.cameras.new("Outline"))
+    camera = track(bpy.data.objects.new("Outline", track(bpy.data.cameras.new("Outline"))))
     scene.collection.objects.link(camera)
     scene.camera = camera
     camera.data.type = "ORTHO"
@@ -75,10 +92,11 @@ def render_side(objects, view, path, zoom=1, shaded=False):
     scene.render.resolution_x, scene.render.resolution_y = (n * zoom for n in size)
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+    crop=camera_setup(scene,view,view.box,zoom) if perspective(view) else np.s_[:,:]
     scene.render.filepath = str(path.absolute())
     if "FINISHED" not in bpy.ops.render.render(scene=scene.name, write_still=True):
         raise RuntimeError("Outline render failed")
-    return pixels(path)
+    return pixels(path)[crop]
 
 
 def best_fit(reference, model, anchor):
@@ -140,7 +158,9 @@ def compare(objects, view, folder):
     x0, y0 = view.box[:2]
     folder.mkdir(parents=True)
     model = render_side(objects, view, folder / "model.png")[..., 3] >= 0.5
-    reference = view.mask & ~view.ignored
+    original = view.mask & ~view.ignored
+    correction=getattr(view,"correction",None)
+    reference = original if correction is None else correction.expected & ~view.ignored
     model &= ~view.ignored
     if not reference.any() or not model.any():
         raise ValueError("Empty outline. Check the crop, the view, --height and the background tolerance")
@@ -151,7 +171,8 @@ def compare(objects, view, folder):
     report = {
         "view": view.name,
         "overlap": round(float((reference & model).sum() / (reference | model).sum()), 4),
-        "edge_px": {"median": round(float(np.median(gaps)), 2), "p95": round(float(np.percentile(gaps, 95)), 2)},
+        "edge_px": {"median": round(float(np.median(gaps)), 2), "p95": round(float(np.percentile(gaps, 95)), 2),
+                    "maximum": round(float(gaps.max()), 2), "off_grid": int(np.count_nonzero(gaps)), "samples": int(gaps.size)},
         "best_fit": {
             "shift_px": [dx, dy],
             "scale": scale,
@@ -169,6 +190,11 @@ def compare(objects, view, folder):
         "pixels_per_unit": round(1 / view.unit, 3),
         "objects": [obj.name for obj in objects],
     }
+    if correction is not None:
+        report["primary"]=correction.primary
+        report["original_overlap"]=round(float((original&model).sum()/(original|model).sum()),4)
+        report["disagreement_pixels"]=int(correction.difference.sum())
+        save_overlay(original,model,folder/"original-overlay.png")
     save_overlay(reference, model, folder / "overlay.png")
     with (folder / "report.json").open("x", encoding="utf-8") as fp:
         json.dump(report, fp, indent=2, allow_nan=False, ensure_ascii=False)

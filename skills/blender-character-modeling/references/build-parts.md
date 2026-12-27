@@ -1,6 +1,6 @@
 # Sculpt the parts
 
-Phase 3 of the [skill](../SKILL.md), once the items are listed, the rows are read and the [lines](outline.md) of every item are found. You write one Python script for this character. It holds the numbers you read, builds every part in a few seconds and saves a .blend.
+Use [workflow](workflow.md) for the rough figure in phase 5 and the separate HIGH cycles in phase 6. The accepted paths, measurements and active unit govern construction. Read [mesh policy](workflow.md#mesh-policy) before adapting any LOW example.
 
 ## The character script
 
@@ -9,47 +9,44 @@ import sys
 sys.path.insert(0, SKILL + "/scripts")
 from shape_kit import Drawing, Figure, ball, band, cloth, host, loft, plate, strip, tube
 
-d = Drawing("face-01/curves.json")
-f = Figure({"Skin": {"color": "#f6d7bd"}, "Dress": {"color": "#b8374a"}, "Trim": {"color": "#e0b44c"}}, d)
+d = Drawing("trace-01/curves.json")
+f = Figure({"Skin": {"color": "#f6d7bd"}, "Dress": {"color": "#b8374a"}, "Trim": {"color": "#e0b44c"}}, d, stage="dress", bindings="dress-01.json")
+f.borrow("previous.blend")  # Include only previously checked geometry.
 
 dress = f.add("Dress", tube([
     [0.28, 0.130, -0.110, 0.112], [0.40, 0.098, -0.082, 0.090], [0.50, 0.066, -0.050, 0.058], [0.63, 0.080, -0.048, 0.080],
 ], around=32, along=16, thickness=0.004), "Dress")
-f.add("Badge", plate(host(dress), [[0.02, 0.56], [0.045, 0.575], [0.06, 0.55], [0.04, 0.53]], "front", thickness=0.003), "Trim")
+# Add a separate badge in its own later accessory cycle.
 f.save("build-01.blend")
 ```
 
 ```bash
-blender --background --factory-startup --python-exit-code 1 --python "$PWD/character.py" -- "$PWD/build-01.blend"
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python "$PWD/character.py" -- "$PWD/build-01.blend"
 on() { blender --background --disable-autoexec "$PWD/$1" --python-exit-code 1 --python "$SKILL/scripts/$2.py" -- "${@:3}"; }
-on build-01.blend overlay --study "$PWD/study" --close front,-0.14,0.14,0.68,1.01 --close 45,-0.15,0.15,0.68,1.01 --out "$PWD/look-01"
+on build-01.blend stage_check --study "$PWD/study" --stage dress --bindings "$PWD/dress-01.json" --out "$PWD/dress-fit-01"
 on build-01.blend blender_review --exclude-modifier '^(Outline|Subdivision)$' --edge-flow --soundness --clay --wire --size 1024 --out "$PWD/mesh-01"
 ```
 
-`Figure` takes the curves of the face as its second argument and finds the study through them. `Not yet` means that a step of [Read the picture](outline.md) is open. The message names it.
+Start the active unit with `steps.py STUDY --begin dress` after the blockout and all its prerequisites pass. Supply all earlier mesh selectors plus the current unit in the bindings. Save a new revision for each attempt.
 
-[cheongsam.py](cheongsam/cheongsam.py) is a complete script of this kind: a dressed character of 98 meshes in about 220 lines, with plaits, ribbons, trousers cut along a line, bracelets and platform shoes. It stops at the whole figure, before closures, folds and painted colors. Take its way of writing, not its numbers. Put each group of parts in its own function, and number every build. The [doll](doll/doll.py) calls each function once, in 70 lines, on a bare test figure.
+[cheongsam.py](cheongsam/cheongsam.py) demonstrates construction techniques on a fixed 98-mesh teaching model. It and [doll.py](doll/doll.py) take one fresh output .blend path and grant no workflow credit. Use the validated Figure interface above for character work.
 
 `overlay.py` writes one picture per view with three panels: the reference, the model, and the lines of the picture over the model. `turned.png` shows the four three-quarter sides. `--close VIEW,A0,A1,Z0,Z1` enlarges an area under a grid in Blender units, so the gap between a line and the model is read off as the number to change. VIEW is a view of the sheet or degrees round the model: 45 is its front left. `--curves face-01/curves.json` shows your own curves in place of the lines found in the picture.
 
-A code stands in each of these pictures. While you nudge single parts, look and go on. Once the file holds every part, open all pictures of one last run and write their codes under `## Runs` in `items.md`, as in `- look-09: K7PTX C3RNH LMY9F T4KXP`. A part counts as compared once it was in such a run.
+Use `overlay.py` for additional diagnostics. Only the current `stage_check.py` receipt, with every required picture and review, can close a part.
 
 ## One part at a time
 
-Open [its pictures](pictures.md) first and read the page beside them.
-
-1. Type its numbers from the rows and the close-ups.
-2. Build, then open the overlay in every view that shows the part and one turned close-up.
-3. Where the line leaves the model, change that number by the gap you see. Do this once or twice.
-4. Open its wireframe. Bad quads are red. Say in words what the loops follow at each opening, joint, border and tip, and compare with the [loop table](sculpt-and-deformation.md#close-and-join-a-quad-cage). Repair it once.
-5. End the line of the item in `items.md` with the objects that carry it, such as `-> Belt, Belt loop`. An item painted into a texture ends with `-> texture`, one the user does not want with `-> left out: user: ` and their words. A part that no view shows, such as a sock inside a boot, takes `-> left out: ` and that reason.
-6. Write what is left under `## Leftovers` in `items.md` with the part and the place, and start the next part.
-
-Two or three builds per part, then go on. Group small parts and look at them together: all trim of a coat in one build, both shoes in one. With the rows of every part read and the head standing, you can also type all other parts before the next build and take the leftovers from its overlay. A run that worked this way had a dressed figure of 96 meshes six minutes after the curves of the face, and two rounds of corrections took seven more. Show the user the head check, then the overlay and the wireframe after the hair and for the whole figure, and keep building while they look.
+1. Open the original, its [teaching pictures](pictures.md), accepted paths and measurements. Start the unit.
+2. Build only that region. Render it in every reference view and inspect the rotations.
+3. Compare both edges and the size of each region. Correct the cause, then repeat the affected checks on the new revision.
+4. Inspect every opening, joint, border and tip against the [loop table](sculpt-and-deformation.md#close-and-join-a-quad-cage). Keep small loop refinements for the final HIGH check only when they do not invalidate the current fit.
+5. Attach actual carrier names to every item in `items.md`. Mark paint and user-authorized omissions explicitly.
+6. Close the unit only when its critical checks pass. Keep small items of the same kind and layer together. Check hair mass, fringe, rear and locks separately. Three stalled measured attempts call for a diagnosis of source, camera and construction.
 
 ## Measure the whole figure
 
-Do this on the first build that holds every part, before any detail. The eye passes a jacket that is 5 pixels too deep and a skull that runs to a point. The two lines do not.
+Check the rough figure first at 7.0. After detail, perform the complete layer review, then step 11 on the dressed figure.
 
 ```bash
 on build-05.blend outline_check --study "$PWD/study" --out "$PWD/outline-01"
@@ -59,13 +56,13 @@ Open `lines.png`, sheet in red and model in blue. Under `Outline` in `items.md` 
 
 | You see | Change |
 | --- | --- |
-| The middle of trunk and legs is off by the same amount | `axis_x` of that view, then study and measure again |
+| The centers of trunk and legs shift together | Check that view's `axis_x` and repeat its affected projections |
 | Trunk and legs are off in opposite directions | Nothing on the model. [The sheet has two axes](outline.md#when-two-views-disagree) |
 | `Out` is positive or negative over a run of heights | The rows of that part there. Subtract what lies on top first: a strap, a zipper, the ink line |
 | Blue on one side and red on the other, such as a bag | The views contradict each other. Follow the front and tell the user |
 | The red line runs through the figure or bridges a gap | The mask is wrong, not the model: `solid` or `gaps` in `views.json` |
 
-Correct everything it proves wrong in one build and measure that one. It is not a score to climb: once the lines run together apart from contradictions of the sheet, go on.
+Correct the affected unit and directly dependent fits. Recheck the whole silhouette after assembly. Keep both absolute placement and size errors in view.
 
 ## The leftover list
 
@@ -73,7 +70,7 @@ Correct everything it proves wrong in one build and measure that one. It is not 
 
 A shows the sheet, the model and the lines of the sheet over the model, B the four turned sides that no sheet shows, C the head at 45 degrees. Write down what you see in all three.
 
-Once the whole figure stands, settle the list in one pass over all parts: first what changes the silhouette, then the face, then gaps and layers that poke through, then red quads. Change every number you can see to be wrong, build once, look once. A second pass covers what the first one uncovered. End each settled line with `-> ` and what you did. Then paint the [colors](#colors-and-folds), [set every part beside the sheet](#set-every-part-beside-the-sheet) and [hand over the model](tools.md#hand-over-the-model).
+Resolve every proportion, omission, visibility and penetration fault before advancing. Label a deferred cosmetic issue `cosmetic` and give its part and location. Close it with the observed change before delivery. Never substitute a deadline or iteration count for the final checks.
 
 ## Pick the function
 
@@ -140,7 +137,7 @@ The upper row is your head, here the one of the cheongsam, the lower one the hum
 on build-01-head.blend head_check --study "$PWD/study" --out "$PWD/head-01"
 ```
 
-`Figure.save` writes `<name>-head.blend` by itself, with the head and what lies on the face, while the check is open. So the character script can hold every part from the start. A build without a head from `head(face)` is called `<name>-unchecked.blend` until the head you built is checked with `--head` and `--levels`, or the line `- none: ` under `Bald head` says why the character has no human face.
+Save the complete head unit to a new file. Run `head_check.py` on it, then check the active head with `stage_check.py` against the original. The rough whole figure remains in a separate file.
 
 `head.png` shows your head at 0, 20, 40, 60 and 90 degrees, a human head at the same angles below it, then every angled picture of the character with the outline of your head in red. Compare each pair of pictures. Write the code that stands in the picture and one line for 20, 40 and 60 degrees under `Bald head` in `items.md`, and behind `user:` what the user said to it, or `shown, no answer yet`.
 
@@ -162,7 +159,7 @@ At 90 degrees a red line shows a human skull of the height of yours. Hair hides 
 | Flat as a mask between the eyes and the cheekbones | Lower 5 and 15 in `nose` and `eye` |
 | The red outline stands outside the drawn cheek | Lower 30 and 50 at that height, or pull in `Jaw` |
 
-One or two rounds are enough. A later nudge under a fortieth of the way from chin to eye keeps the check. A bigger one asks for it again. Your lines stay in `items.md` then: write the new code and correct what no longer holds.
+Changing the checked head invalidates its structure and likeness checks. Report its measured departures from the drawing. A stylization explanation for anatomy cannot waive a measured identity error.
 
 ## Hair
 
@@ -223,23 +220,23 @@ on painted-12.blend part_check --study "$PWD/study" --out "$PWD/parts-01"
 
 | Line | Write |
 | --- | --- |
-| An item | `same`, that one word alone, or what differs and where: `- Back locks: straight spikes, the sheet has four wide locks that curl inward at z 1.40` |
+| An item | For identity use `checked faceBase.eye_opening` with the matching measured key and visible result. For other unchanged items outside a frame, `same` is allowed. Describe every discrepancy. |
 | Each pink frame, by its code | What differs inside it: `- KJ7KF: skin color from the arm printed on the back of the dress`. `same` is refused, because the tool measured a difference |
-| `stains, gaps and the rest` | What no other line names. The frames miss faint things: a stain a shade darker than the cloth, a dent, a hole, a strand that shows where it should not. Look for those yourself |
+| `stains, gaps and the rest` | Inspect the area at full size and on turns, including light stains, dents, holes, stray strands and seams. Give `clear` followed by a unique observation of at least four words, or describe the remaining difference. A bare `same` leaves this line open. |
 | `wireframe`, or the loops round eyes and mouth | `good: ` and what the loops do, as in `good: three closed rings round each eye, even quads on the cheek`, or what is wrong |
 
-2. Change every number behind an open difference, build once, color it and run the tool again with a new `--out`. A picture that did not change keeps its code and its lines. The others ask for the new code. Lines of frames that were drawn anew are printed, so that you can write the ones that still hold behind the new codes.
+2. Trace open differences back to the responsible unit. Correct that region, rerun its affected checks and compare the new colored version.
 3. Correct until only differences are left that may stay.
 
 ### What may stay
 
-End such a line with `-> stays: ` and the reason. The user reads it at the handover, beside a picture of the place. It counts in three cases:
+Fix every pink frame touching the head or face unless the user explicitly accepts the specific frame. For other differences, describe the observation first. The only permitted exceptions are a measured source conflict or explicit acceptance. Every retained difference goes to the handover.
 
-- **You corrected the place and it still differs.** The tool compares the place with your first look. A place that never changed since then has not been corrected.
-- **Two views of the sheet contradict each other.** Name both, as in `-> stays: front draws the hem at 0.46, back at 0.49, the model follows front`.
-- **The user said so**, as in `-> stays: user: ` and their words.
+- **Measured improvement.** Keep the before and after evidence. Continue correcting the residual. A smaller error and a written explanation alone cannot close a frame.
+- **Conflicting views.** Use `-> stays: conflict KEY_A KEY_B` followed by the specific reason for choosing one shape. Supply two direct board keys for the same item and quantity in comparable calibrated views. The tool reads the values, scales and limits itself and checks the location. Typed pixel claims cannot settle a frame. A pair needs independent evidence on both sides. Never transfer an exception from one side to the other.
+- **Explicit user decision.** Follow [decisions](workflow.md#decisions). Copy the verified reply after `-> stays: user: `. Never reuse the brief, another frame's approval or silence.
 
-"Simplified", "minor" or "good enough" is refused in every case.
+Generic acceptance, repeated excuses or a claim that something is easier do not qualify. See [comparison rules](workflow.md) for item measurements.
 
 | Area | Seen too late in earlier runs |
 | --- | --- |

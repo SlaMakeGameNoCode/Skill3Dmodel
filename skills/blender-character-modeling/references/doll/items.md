@@ -1,10 +1,10 @@
 # Items
 
-Open every picture named below. A code of 5 characters stands somewhere in each, at another place every time. Write it behind `code:`, then one line for each item you see:
+Fixed teaching inventory. Build a fresh study for every real character. The codes below illustrate fields and are never valid evidence for another study.
 
     - name: attached to, covered by, what lies under it, observed or inferred
 
-Write `- nothing new` under a picture that only repeats items. Under an `outline-` picture name the items whose line is missing or broken and the points you read for them. When an item is built, end its line with `-> ` and the objects that carry it, `-> texture` for one that is painted, or `-> left out: why`.
+Repeated detail crops may report no new item. Each outline needs a specific observation. Link the actual paths in the study plan, then associate the carrier, painted region or quoted user omission.
 
 ## Task
 - asked: Build this doll from the front, side and back of the sheet
@@ -64,14 +64,14 @@ code: F4NHJ
 
 ## outline-front.png
 code: MTK7L
-- nothing new
+- The cap rounds over the skull. Both arm gaps separate the hands from the flared skirt, and each shoe forms a separate lower edge.
 
 ## outline-side.png
 code: Y3PCR
-- nothing new
+- The nose projects ahead of the lips. The dress hem extends beyond the shin and the toe projects beyond the heel.
 
 ## outline-back.png
 code: NXH4F
-- nothing new
+- The hair descends to the nape, the belt crosses the back and the skirt widens toward the lower edge.
 
 ## Leftovers

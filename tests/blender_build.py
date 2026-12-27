@@ -5,7 +5,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 
-DOLL = Path(__file__).resolve().parents[1] / "skills/blender-character-modeling/references/doll/curves.json"
+DOLL = Path(sys.argv[sys.argv.index("--")+3]).parent / "references/doll/curves.json"
 SIZE = 240, 320
 TOP, GROUND, HEIGHT = 20, 300, 2.0
 UNIT = HEIGHT / (GROUND - TOP)

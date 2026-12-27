@@ -19,10 +19,15 @@ def read_rough(path, sides):
             raise ValueError(f"{path.name}: no view is named {view!r}. Views: {sorted(sides)}")
         for name, curve in curves.items():
             curve = {"points": curve} if isinstance(curve, list) else dict(curve)
+            if "detected" in curve:
+                if set(curve) != {"detected"}:
+                    raise ValueError(f"{view}/{name}: use detected alone")
+                out.setdefault(view, {})[name] = curve
+                continue
             points = np.asarray(curve.get("points"), float)
             extra = set(curve) - {"points", "closed", "snap", "sharp", "mirror"}
             snap = curve.get("snap", "edge" if curve.get("closed") else "ink")
-            if points.ndim != 2 or points.shape[1] != 2 or len(points) < 2 or extra or snap not in SNAPS or "/" in name:
+            if points.ndim != 2 or points.shape[1] != 2 or len(points) < 2 or not np.isfinite(points).all() or extra or snap not in SNAPS or "/" in name:
                 raise ValueError(f"{view}/{name}: give at least two [across, z] points, a name without a slash and snap as one of {SNAPS}")
             curve = {**curve, "points": points, "snap": snap}
             out.setdefault(view, {})[name] = curve
@@ -67,7 +72,7 @@ def calm(values, closed, sigma=5.0):
 
 def snapped(lines, points, kind, closed, reach=2.5):
     if kind == "none":
-        return points, np.zeros(len(points)), np.ones(len(points), dtype=bool)
+        return points, np.zeros(len(points)), np.zeros(len(points), dtype=bool)
     way = np.gradient(points, axis=0)
     normal = np.stack([-way[:, 1], way[:, 0]], axis=1)
     normal /= np.maximum(np.linalg.norm(normal, axis=1, keepdims=True), 1e-9)
@@ -122,7 +127,13 @@ def draw_over(view, curves):
     x0, y0 = view.box[:2]
     out = {}
     for name, curve in curves.items():
+        if "detected" in curve:
+            from contour_check import selected
+            out[name] = selected(view, curve["detected"])
+            continue
         rough = np.stack([np.array(view.to_pixel(*p)) - (x0, y0) for p in curve["points"]])
+        if (rough < -4).any() or (rough > (np.array(view.mask.shape[::-1])+4)).any():
+            raise ValueError(f"{view.name}/{name}: points outside the crop")
         closed = bool(curve.get("closed"))
         contour = along_outline(view, rough) if curve["snap"] == "outline" else None
         if contour:
@@ -149,6 +160,13 @@ class Drawing:
         with self.path.open(encoding="utf-8") as fp:
             data = json.load(fp)
         self.height, self.views, self.study = (data[k] for k in ("height", "views", "study"))
+        if any("axis_x" in row for row in self.views.values()):
+            # Pixel paths are authoritative on a horizontal recalibration. Keep the old receipt intact.
+            for v in self.sheets():
+                row=self.views[v.name]
+                if row.get("axis_x")!=v.sheet["axis_x"]:
+                    for curve in row["curves"].values():
+                        curve["points"]=[list(v.exact(*p)) for p in curve["pixels"]]
 
     def sheets(self):
         return open_study(self.path.parent / self.study)[0]

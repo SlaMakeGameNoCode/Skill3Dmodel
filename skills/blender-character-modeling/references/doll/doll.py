@@ -4,14 +4,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(Path(os.environ.get("SKILL", HERE.parents[1])) / "scripts"))
+sys.path.insert(0,str(HERE.parent))
+from lesson import DollLines, Lesson
 from shape_kit import (
-    Drawing, Face, Figure, ball, band, bring, dense_head, disc, expanded, fitted, head, host, loft, plate, scalp, spots_of, strip, swollen, tube, two_views,
+    Drawing, Face, ball, band, bring, dense_head, disc, expanded, fitted, head, host, loft, plate, scalp, spots_of, strip, swollen, tube, two_views,
 )
 
-drawing, out = map(Path, sys.argv[sys.argv.index("--") + 1 :])
-d = Drawing(drawing)
+out, = map(Path, sys.argv[sys.argv.index("--") + 1 :])
+d = DollLines()
 F, S = "front", "side"
-f = Figure({
+f = Lesson({
     "Skin": {"color": "#f6d7bd"}, "White": {"color": "#f4f4f6"}, "Iris": {"color": "#3b7fb0"}, "Pupil": {"color": "#152433"},
     "Lash": {"color": "#26202a"}, "Brow": {"color": "#5a3a2c"}, "Lips": {"color": "#a4504a"}, "Hair": {"color": "#7a4a32"},
     "Dress": {"color": "#b8374a"}, "Belt": {"color": "#e0b44c"}, "Button": {"color": "#f0e6c8"}, "Shoe": {"color": "#35363f"}, "Earring": {"color": "#4fb3a4"},

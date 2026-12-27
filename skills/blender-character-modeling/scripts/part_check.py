@@ -12,12 +12,15 @@ from mathutils import Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import edge_flow
 import soundness
-from blender_review import Clay, array, poor_quads, select_objects, suppress_modifiers
+from blender_review import Clay, array, poor_quads, character_objects, mesh_coverage, suppress_modifiers
 from head_check import Shape, Studio, aligned, bald_head, base_mesh, head_marks, labelled_row, middle_of, on_face, over_ground, snapshot
-from marks import alike, coarse, coded, differing, glyphs, label_spot, on_empty, outline_box, overlapping, size_for, surface_of, touched, write_code
+from marks import coarse, coded, differing, heat_of, glyphs, label_spot, on_empty, outline_box, overlapping, size_for, surface_of, touched, write_code
 from overlay import Stage, Turned, without_ink
 from sheet_view import open_study, pixels, read_others
 from steps import Steps, fingerprint, fresh_code, listed, numbered, seal
+from contract import load
+from metrology import ref_bounds
+from workflow import Flow
 from study_sheet import WIDE, bands, layout, paint, ruled, side_by_side
 
 LOOSE = 0.001
@@ -68,7 +71,7 @@ def over_white(rgba):
 
 
 def posed(view):
-    if "turn" not in view.entry:
+    if view.entry.get("perspective") or "turn" not in view.entry:
         return view
     own, side = copy.copy(view), Turned(view.entry["turn"], view.unit)
     own.right, own.toward = side.right, side.toward
@@ -179,6 +182,7 @@ class Looks:
         self.folder, notes = steps.folder, steps.notes("look")
         self.first, self.last = (self.load(notes[k]["file"]) if notes else {} for k in (0, -1))
         self.before, self.file, self.now = steps.looks(), f"looks/{len(notes) + 1:02d}.npz", {}
+        self.errors={}
 
     def load(self, file):
         path = self.folder / file
@@ -197,13 +201,22 @@ class Looks:
     def unchanged(self, name, picture, frames):
         blocks = self.now[f"picture {name}"] = coarse(picture)
         last = self.before.get(name)
-        if not last or not alike(blocks, self.last.get(f"picture {name}")) or not Path(last["picture"]).is_file():
+        if not last or not np.array_equal(blocks, self.last.get(f"picture {name}")) or not Path(last["picture"]).is_file():
             return False
-        return all(any(own["view"] == patch["view"] and overlapping(own["box"], patch["box"]) for own in last["frames"]) for patch in frames)
+        return len(last["frames"])==len(frames) and all(
+            all(own.get(k)==patch[k] for k in ("view","box","identity","pixels","tried","twin"))
+            for own,patch in zip(last["frames"],frames))
 
-    def changed(self, name):
-        first = self.first.get(f"picture {name}")
-        return first is not None and not alike(self.now[f"picture {name}"], first)
+    def improved(self, row):
+        # A mere change in color, pose, or name never counts as a repair.
+        residual=[]
+        for view,_,box in row:
+            previous,current=self.errors[view.name]
+            if previous is None:
+                return False
+            x,y,X,Y=box
+            residual.append(float((previous[y:Y,x:X]-current[y:Y,x:X]).mean()))
+        return bool(residual) and min(residual)>=-.01 and max(residual)>.01
 
     def save(self):
         path = self.folder / self.file
@@ -211,18 +224,35 @@ class Looks:
         np.savez_compressed(path, **self.now)
 
 
-def measured(stage, views, looks, folder):
+def measured(stage, views, looks, folder, steps):
+    flow=Flow(steps)
+    head=next(n for n,role in flow.plan["parts"].items() if role=="head")
+    curves=load(Path(flow.latest["curves"]["run"])/"curves.json")["views"]
     chin = [view.place(*view.sheet["landmarks"]["Chin"])[1] for view in views if "Chin" in view.sheet["landmarks"]]
     found = []
     for view in views:
-        if view.entry.get("perspective"):
-            continue
         x0, y0, x1, y1 = view.box
         shot = stage.shoot(view, view.box, FINE, folder / "part.png")
-        model = on_empty(shot.reshape(y1 - y0, FINE, x1 - x0, FINE, 4).mean(axis=(1, 3)))
+        rgba=shot.reshape(y1 - y0, FINE, x1 - x0, FINE, 4).mean(axis=(1, 3))
+        correction=getattr(view,"correction",None)
+        if correction is not None:
+            from copy import copy
+            view=copy(view)
+            matches=(rgba[...,3]>=.5)==correction.expected
+            view.ignored=view.ignored|(matches&correction.difference)
+        model = on_empty(rgba)
         looks.seen(view, model)
         before = looks.earlier(view)
-        found += [{**patch, "view": view.name, "tried": touched(patch, model, before)} for patch in differing(view, model, float(np.mean(chin)) if chin else None)]
+        current=heat_of(view,model)
+        previous=heat_of(view,before) if before is not None and before.shape==model.shape else None
+        looks.errors[view.name]=previous,current
+        bounds=ref_bounds(flow.plan,curves,head,view.name)[1]
+        for patch in differing(view,model,float(np.mean(chin)) if chin else None,current):
+            boxes=[b for b in (patch["box"],patch["twin"]) if b]
+            full=[[x+x0,y+y0,X+x0,Y+y0] for x,y,X,Y in boxes]
+            identity=bool(bounds and any(overlapping(box,bounds)>0 for box in full))
+            tried=all(touched({"box":box},model,before,view,previous,current) for box in boxes)
+            found.append({**patch,"view":view.name,"pixels":full[0],"identity":identity,"tried":tried})
     return found
 
 
@@ -255,7 +285,8 @@ def framed(picture, name, row, places, chosen):
                     break
         taken += [box for pair in pairs for box in pair]
         labels.append(pairs[0][1])
-        frames.append({"number": number, "view": patch["view"], "box": patch["box"], "worth": round(patch["worth"], 1), "tried": patch["tried"], "spots": pairs[0]})
+        frames.append({"number": number, "view": patch["view"], "box": patch["box"], "worth": round(patch["worth"], 1), "tried": patch["tried"], "spots": pairs[0],
+                       "identity":patch["identity"],"pixels":patch["pixels"],"twin":patch["twin"]})
     for box in taken:
         outline_box(picture, box, LINE)
     for frame, box in zip(frames, labels):
@@ -288,7 +319,7 @@ def parse_args():
     p.add_argument("--study", type=Path, required=True, help="Directory written by study_sheet.py")
     p.add_argument("--out", type=Path, required=True, help="New directory")
     p.add_argument("--flat", action="store_true", help="The character keeps flat colors, so nothing will be projected")
-    p.add_argument("--collection", help="Exact collection name, includes descendants")
+    p.add_argument("--collection", help="Optional collection containing every renderable character mesh")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.frame = args.include = args.exclude = None
     if not bpy.app.background or not bpy.data.filepath:
@@ -301,7 +332,7 @@ def parse_args():
 def main():
     args = parse_args()
     steps, (views, study) = Steps(args.study), open_study(args.study)
-    objects, _ = select_objects(bpy.context.scene, args)
+    objects, _ = character_objects(bpy.context.scene, args)
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
     reasons = steps.before_look([obj.name for obj in objects]) + bald_head(objects, steps)
@@ -309,6 +340,8 @@ def main():
         reasons.append("Step 12, colors: project the sheet with project_colors.py first, so that you look at the figure the user gets. A character that keeps flat colors takes --flat")
     if reasons:
         raise ValueError(f"Not yet. Compare the parts once the whole figure stands.\n{numbered(reasons)}")
+    from stage_check import validate_live
+    validate_live(steps,objects,views,"delivery")
     model, looks = fingerprint(bpy.data.filepath), Looks(steps)
     stage = Stage(objects)
     stage.scene.render.use_persistent_data, stage.scene.cycles.samples = True, 4
@@ -317,7 +350,7 @@ def main():
 
     def keep(name, items, picture, row=(), places=(), chosen=(), wire=False):
         kept, path = looks.unchanged(name, picture, [patch for patch, _ in chosen]), (args.out / name).resolve()
-        own = {"items": items, "tried": looks.changed(name), "wire": wire, "kept": kept, "picture": str(path)}
+        own = {"items": items, "tried": looks.improved(row), "wire": wire, "kept": kept, "picture": str(path)}
         if kept:
             shutil.copyfile(looks.before[name]["picture"], path)
             areas[name] = {**own, "seal": looks.before[name]["seal"], "frames": looks.before[name]["frames"]}
@@ -325,12 +358,14 @@ def main():
         frames, taken = framed(picture, name, row, places, chosen)
         areas[name] = {**own, "seal": seal(name, coded(picture, path, taken)), "frames": frames}
 
-    patches = measured(stage, views, looks, args.out)
+    patches = measured(stage, views, looks, args.out, steps)
     seen, shots = beside_the_sheet(stage, steps, views, study, args.out)
     homes = [(patch, tile_for(patch["box"], patch["view"], seen)) for patch in patches]
+    if any(not home for _,home in homes):
+        raise ValueError("A measured mismatch has no comparison tile. Check the source crop and view coverage")
     for name, row in seen:
         keep(name, steps.items_of(name), *(lambda made: (made[0], row, made[1]))(compared(row, shots)), [(patch, home[1]) for patch, home in homes if home and home[0] == name])
-    others = [other for other in read_others(steps.views) if other.turn is not None]
+    others = [other for other in read_others(steps.views,steps.study.get("project_root")) if other.turn is not None]
     if others:
         for name, items, picture in angled(stage, others, *head_marks(objects, steps), args.out):
             keep(name, items, picture)
@@ -340,7 +375,7 @@ def main():
     looks.save()
     kept = [name for name, area in areas.items() if area["kept"]]
     before = sum(len(area["frames"]) for area in looks.before.values())
-    dropped = steps.open_looks(model, areas, looks.file)
+    dropped = steps.open_looks(model, areas, looks.file, coverage=mesh_coverage(objects,args.collection))
     count = sum(len(area["frames"]) for area in areas.values())
     print(f"{len(areas)} pictures in {args.out}. Each shows the sheet first and the same area of your model below or beside it. Those that end in -wire show the mesh from two sides, bad quads red")
     print(f"{count} areas are framed in pink, because color or outline differ there by measurement" + (f". At the last look it was {before}" if looks.before else ""))
@@ -350,7 +385,7 @@ def main():
         print("These lines belonged to frames that were drawn anew. Write the ones that still hold behind the new codes:\n" + "\n".join(f"- {line}" for line in dropped))
     slanted = [view.name for view in views if view.entry.get("perspective")]
     if slanted:
-        print(f"Drawn in perspective: {', '.join(slanted)}. The model stands beside it from the same side without perspective, so nothing is framed there and your eye decides. Look at it from the source camera too")
+        print(f"Compared with fitted cameras: {', '.join(slanted)}. Hidden surfaces remain unknown")
     if loose:
         print("These parts hang free, nothing touches or surrounds them. Seat each on the part that carries it: " + "; ".join(told(name, row) for name, row in loose.items()))
     print(steps.closing(), flush=True)

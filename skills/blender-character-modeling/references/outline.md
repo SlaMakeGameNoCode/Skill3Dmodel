@@ -1,34 +1,14 @@
 # Read the picture and outline every item
 
-Phases 1 and 2 of the [skill](../SKILL.md) for a character drawn from the front and from the side without perspective. At the end you hold four things: a list of items, the lines of every item over the original picture, the numbers of every shape, and the curves of the face. The tools that build and compare open once all four exist.
-
-```bash
-run() { blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python "$SKILL/scripts/$1.py" -- "${@:2}"; }
-run study_sheet --views "$PWD/views.json" --height 1.6 --out "$PWD/study"
-run measure_sheet --study "$PWD/study" --view front --rows 180:300:4 --split 0.12 --out "$PWD/rows-head"
-run trace_sheet --study "$PWD/study" --curves "$PWD/face.json" --out "$PWD/face-01"
-python3 "$SKILL/scripts/steps.py" study
-```
-
-`SKILL` is the skill's directory. If `blender` or `python3` is not found, see [Run the tools](tools.md#run-the-tools). Each command takes seconds and writes a new directory, so number the attempts. Give Blender absolute paths and work outside `/tmp`: a sandboxed Blender, such as the Flatpak, starts in its own folder and has a `/tmp` of its own. The last command prints which steps are done and the exact command for the next one, and so does the end of every tool. The [doll](doll/), a bare test figure, holds a finished `views.json` and `curves.json` to copy the format from. Its height is 1. It draws every item by hand to show each kind of curve, which a character does not need. Its [items.md](doll/items.md) is a finished list.
+Use [workflow](workflow.md) for steps 1 to 6, including the commands, dependencies, mandatory seven trace groups, form fields and numbered measurement board. This guide explains how to read the drawing and choose the anchors. Preserve originals, draw and inspect the combined contours, show them to the user, then check the board before the rough mesh.
 
 **Coordinates.** Positions are `[across, z]` in Blender units. Across is X in a front or back view and Y in a side view. The character faces negative Y, its left side lies at positive X and the ground at Z 0. A number read here goes into the character script as it is.
 
-## Two pictures worth asking for
+## Evidence behind occlusion
 
-A sheet hides the trunk under clothes and the skull under hair. An image generator, yours or the user's, draws both from the sheet in a few minutes, and what it draws can be measured. Ask for them before the first number is read:
+Start with the supplied originals. A performer or character seen from another angle may reveal the anatomy behind a garment or the skull beneath hair. Use measured front and side anchors for the corner of an eye, brow or lip and for the ear root. Separate perspective from orthographic projections. Never use a generated normal map as a depth measurement.
 
-1. **The bare figure.** An edit of the sheet on the same canvas, with the same views, pose, height and hand and foot positions: a neutral mannequin, bald, in a plain fitted top and plain shorts, barefoot, in flat colors with outlines.
-2. **The bald head.** Front, 45 degrees and side next to each other at one scale, with eyes, nose tip, mouth, chin and crown on the same horizontal lines, orthographic, both ears showing.
-
-Check each against the sheet before you use it: chin, wrist, knee and sole within 4 pixels, the eyes as far apart as on the sheet. Have it redrawn up to twice. A view that sits sideways as a whole is usable with an `axis_x` of its own.
-
-- Give each its own folder with its own `views.json`, study it there and print its rows with `measure_sheet.py`. Put the 45 degree head into the `views.json` of the character as well, as an `other` view with `turn`, `eye` and `chin`.
-- **The sheet wins wherever it shows something.** These pictures count only for what it hides, and what you take from them is marked inferred. The hidden body stays a few pixels inside the clothes.
-- **Read depth in pairs.** A corner of the eye, an end of the brow, a corner of the mouth or the front of the ear appears in the front and in the side view of the bald head. The front view gives its place across, the side view its depth. Those pairs carry the front of the face.
-- **Take depth from the side view, not from a generated normal map.** Such a map has the look and lacks the slopes. One that looked flawless was solved back into depth: the outer corner of the eye came out 2 to 5 pixels behind the middle of the face, where the side view showed 22.
-
-Without a generator, [average proportions](proportions.md) fill the same gaps.
+Treat generated guides and [average proportions](proportions.md) only as possible explanations for a hidden form. Identify the basis of each inference. Keep auxiliary files under `view: other` and visibly distinguish the inferred regions on review. Where the original shows a mark, use its actual pixels, including the chin tip, eye opening and jaw.
 
 ## Set the frame
 
@@ -55,9 +35,9 @@ Without a generator, [average proportions](proportions.md) fill the same gaps.
 | `shadow` | The soft shadow on the floor is left out by itself. False keeps it, for pale shoes drawn without an outline |
 | `guide_rows` | Rows `[first, last]` of a rule line printed across the figure |
 | `tolerance`, `mask` | Color distance from the background, 0.07 by default, or a white-on-black mask for a busy one |
-| `check_only` | True for a view that repeats another direction, such as the back |
-| `perspective` | True for a posed or perspective picture, whose outline no orthographic view can match. Nothing is measured there, so the study refuses it for views that share one scale |
-| `turn` | Only with `perspective`: the degrees round the character from which the picture shows it, 0 for the front and 45 for its front left. The model later stands beside it from that side |
+| `check_only` | True only for a repeat of a measured axis. It contributes comparison evidence without demanding another full measurement set. Still trace its visible features. Resolve contradictory outer boundaries at [step 2](workflow.md#decisions). |
+| `perspective`, `camera` | Set true and name a calibrated perspective camera in the saved .blend. Use the original full frame and crop after projection. |
+| `turn` | Descriptive viewing angle in degrees. Fit the actual camera before measuring. |
 
 **Every other picture you were given** goes in as `"view": "other"`: the concept, a pose, a face at an angle, one entry per figure or face with its own `crop`. The study enlarges it for the list. A face at an angle also takes `turn`, the degrees round the character from 0 to 360: 45 shows its front left with the nose pointing to screen left, 315 its front right. [Measure it](proportions.md#the-angle-of-a-drawn-face) by the distance between the eyes, also when the artist wrote an angle beside the face. With `eye`, the pixel between the two eyes, and `chin`, the pixel at the tip of the chin, the outline of your head is later drawn over that picture, tilted as it is drawn. When the sheet is the only picture, say so with `--only-sheet`.
 
@@ -86,20 +66,11 @@ code: JN73C
 - Belt loop: on the dress, under the belt, observed on the left, inferred on the right
 ```
 
-Name each item as you will want to compare it: at the end every line comes back beside a picture of that part on your model. An item seen again under another heading needs no second line. A picture that only repeats items takes `- nothing new`. The list stays when you study the sheet again, and only new close-ups are added to it.
+Use one unique item name throughout the project. Only a repeated detail crop can say `- nothing new`. Every outline requires a specific observation, saved paths and verified item ownership. Inspect all the new codes when the source changes.
 
 ## Read the rows as text
 
-This step makes the first build land close, and `Figure` opens once the rows cover the height of the figure in front and from the side. `measure_sheet.py` prints where each row changes color, for example hair, skin, hair, with both edges and the color of every run.
-
-| Area | Use |
-| --- | --- |
-| Head | `--rows FIRST:LAST:4 --split 0.12` in the front and in the side view |
-| Torso | A step of 5 pixels |
-| Legs | A step of 8 pixels |
-| Outstretched arm | `--columns FIRST:LAST:6` |
-| Slanted limb | `--along X0 Y0 X1 Y1 STEP`, square to its direction |
-| Color of an item | The run color on a plain spot, away from ink and shadow |
+Use `--rows FIRST:LAST:1 --split 0.12` for every measured figure. At least 80% of its distinct rows must yield samples in each view. Supplement those with `--columns FIRST:LAST:1` for outstretched arms and `--along X0 Y0 X1 Y1 STEP` across slanted limbs. Read color on a plain spot away from ink and shadow. Preserve rows and inspect the coded images. Approval of the regional board and the full blockout still follows.
 
 `--trace NAME AT` follows one run through all rows and prints it as a table. The table of the front view and the table of the side view go into `loft` as they are, which is the fastest way to a torso, a skirt or a trouser leg.
 
@@ -111,11 +82,11 @@ For the other parts write a short table from the rows. Each line is one section:
 
 In A and B the outer contour is red, every inner line blue. C and D are the curves of the face as you type them, each lying in the middle of its ink stroke or on the border of its color.
 
-Open `outline-<view>.png`. The study drew the outer contour in red and every inner line in blue over the picture. Go through your list in one order: **outer contour, face, hair, body, clothes, accessories**, and find each item in it. These lines are what the overlay lays over the model later, so nothing has to be drawn twice.
+Open `outline-<view>.png`. Red and blue detections are candidates. Explicitly map the silhouette, skull/jaw/neck, facial features, hair, body, individual layers and accessories, in that order. Fill `paths.json` with selected candidate ids and corrected hand paths. Inspect the separate group overlays and the combined image.
 
-- **A line is broken or missing**, such as a brow under the fringe or black trim on black cloth. Read its points off the close-up, whose grid is in Blender units, and write them beside the item on your list.
-- **Lines without an item** are folds, shadows, prints or something you forgot. Look and decide.
-- **Hair locks, badges and trim** need no curve here. Their edges are typed into the character script as `[across, z]` points when the part is built.
+- Where a line is missing or broken, inspect it under the ruler and trace the visible segments. Document the occluder for invisible portions.
+- Classify unmapped long marks as shading or print only after checking the enlargement. Add features the inventory missed.
+- Hair locks, badges, fingers and trim each need their own trace wherever visible. Painted boundaries count too.
 
 ## Draw the curves of the face
 
@@ -151,16 +122,16 @@ Place points within 2.5 pixels of the drawn line. `trace_sheet.py` pulls the cur
 | Key | Meaning |
 | --- | --- |
 | `closed` | True for a shape that runs back to its first point. Leave the repeated point out |
-| `snap` | What the curve sits on: `ink` the middle of a dark line, `edge` the border between two colors, `light` the middle of a light line, `outline` the outer contour between the first and last point, `none` your points as given. Open curves default to `ink`, closed ones to `edge` |
+| `snap` | Choose `ink` for a dark stroke, `edge` for a color boundary, `light` for a light stroke or `outline` for the exterior. `none` has no visible evidence and is rejected. |
 | `sharp` | Degrees from which a bend is a corner. Corners are found without it |
 | `mirror` | True to draw `<name> mirrored` on the other half of a front or back view |
 
 - **Space the points by the bend.** A nose tip or an eye corner needs one every few pixels, a cheek three in all.
-- **Read small shapes off a close-up.** For the iris, pupil, glints and lid folds use `--close VIEW,A0,A1,Z0,Z1`, place the points from its grid and set `"snap": "none"`. Do the same for covered lines and where two ink lines run less than 3 pixels apart, because a curve can jump to its neighbor.
+- **Read small shapes off a close-up.** Use `--close VIEW,A0,A1,Z0,Z1` for the iris, pupil, glints and lid folds. Use detected paths or snap to the actual visible ink, edge, light or outline. Zoom in and verify both neighbors when lines are close. Keep hidden construction guides separate from visible paths.
 
-Open the pictures and a `--close` of both eyes and the mouth. The curves count once the codes of that run stand under `## Runs` in `items.md`, as in `- face-02: K7PTX C3RNH LMY9F`. Correct a curve that rounds off a corner or runs on the wrong side of a stroke. `look at NAME` in the output means that part of the curve sits on no line, which is right for a covered one. One round is enough: what is still off shows on the bald head.
+Open every group overlay and a `--close` of both eyes and the mouth. Verify the curve follows its own source mark. Fix rounded corners, displaced anchors, wrong assignments and missing coverage. Enter each code under `Runs` and the result under `Reviews`. Embed the combined picture in chat before 3D. Review the facial paths again under `Identity`.
 
-The same file format takes any other curve you want to check on the picture before you build it, such as a crest or a lapel. `Drawing.line(view, name)` hands it to the script.
+Keep the combined `curves.json` for construction. Use [the regional board](workflow.md) before proceeding to the rough volumes.
 
 ## When two views disagree
 

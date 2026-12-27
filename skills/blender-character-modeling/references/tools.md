@@ -2,7 +2,7 @@
 
 Set the shell variable `SKILL` to the absolute directory containing `SKILL.md`. Run commands in a writable project workspace with new output paths. The Blender scripts run in separate background processes. Never paste a scene initialization command into a live session. These examples assume a POSIX shell.
 
-For a sheet with front and side views start with [Read the picture](outline.md) and [Sculpt the parts](build-parts.md). They cover `study_sheet.py`, `trace_sheet.py`, `shape_kit.py` and `overlay.py`. The tools below measure, compare and review whatever the model was built with.
+Start with [workflow](workflow.md) for the order, commands, receipts and exact file formats. Use the technical pages below for interpreting individual outputs.
 
 ## Run the tools
 
@@ -18,7 +18,10 @@ The examples call `blender` and `python3`. Neither name exists on every machine,
 
 - `scripts/study_sheet.py` separates the figures of a sheet, holds the views to one frame, draws the lines of every view and writes the close-ups.
 - `scripts/measure_sheet.py` prints positions, edges and colors along rows, columns or slanted lines.
-- `scripts/trace_sheet.py` lays the curves you typed over the picture, pulls them onto the drawn lines beside them and shows them enlarged. Use it for the face and for any other curve worth checking before it is built.
+- `scripts/trace_sheet.py` checks visible paths and membership, then saves grouped and combined numbered contours and coordinates.
+- `scripts/board_check.py` derives regional dimensions from traced anchors and checks the observation table.
+- `scripts/stage_check.py` checks the rough whole, one activated unit, base and layers, or the colored assembly.
+- `scripts/finish_check.py` inspects requested steps 14–21 and final presentation and reopening.
 - `scripts/proportions.py` lays an average drawn skull and body over the sheet for what hair and clothes hide, and writes the lines as numbers.
 - `scripts/shape_kit.py` is the import for a character script: quad heads, locks, tubes, cloth, plates, trim, materials and saving.
 - `scripts/head_check.py` sets the bald head beside a human head at five angles and beside every angled picture you were given, and measures the skull and the cheek.
@@ -36,70 +39,13 @@ The examples call `blender` and `python3`. Neither name exists on every machine,
 
 ## See which steps are done
 
-`steps.py` reads the study folder and `items.md` and prints the state of every step, then the open ones with the command for each. It runs with plain Python 3.
+Use `python -X utf8 "$SKILL/scripts/steps.py" STUDY` after each check. The report names the first open dependency. `--json` returns the same decisions for automation. Use `--templates` for missing input forms, `--begin ID` before work on a major unit and `--check` for the final process exit. [The workflow](workflow.md) covers `plan.json`, trace ownership, coded pictures, observed reviews, measurements, bindings and finish evidence.
 
-```bash
-python3 "$SKILL/scripts/steps.py" study
-```
-
-```text
-Step 1   task       Make her from this sheet, for a poster
-Step 3   items      21 of 21 pictures listed, 58 items
-Step 4   rows       front 100%, left 98%, back 0%
-Step 6   curves     front 5, left 5, back 0
-Step 7   sheets     9 of 9 opened
-Step 7   bald head  checked beside the human head
-Step 8   parts      41 of 58 items built
-Step 8   overlay    every built part was laid under the picture
-Step 11  outline    not measured
-Step 11  leftovers  3 open of 9
-Step 13  look       not yet
-Step 13  delivery   not yet
-Next, steps 8 to 10: 17 items in items.md name no object yet, first Bang, Side lock, Collar, Cuff and 13 more.
-Open again before you type their numbers: study/01-head-front.png, study/03-body-front.png
-Study: F:/work/mei/study
-```
-
-| Kept by the tools | Holds |
-| --- | --- |
-| `items.md` | Your answers. The tools open the headings, you write behind them |
-| `progress.md` | Every run with its time, and the state of every step. The tools rewrite it, so write nothing into it |
-| `study/steps.jsonl`, `study/looks/` | What the tools remember. A line that no tool wrote is refused |
-
-**Codes.** Every picture that a step asks you to open holds five characters somewhere, drawn anew and at another place each time. Only a seal of the code is stored, so the code can be read off the picture and nowhere else.
-
-`Figure`, `overlay.py` and `silhouette_check.py --study` stop with `Not yet` until the task is written, every picture is listed with its code, the rows cover 80% of the height in front and from the side, and a curve of the face is traced in both, in a run whose pictures were opened. All three also wait for the bold [pictures](pictures.md) of step 7, and `Figure.save` for those of steps 8 to 10. A picture that is missing from this copy of the skill is not asked for. The outline of the whole figure waits until every object named in `items.md` was in a run of `overlay.py` whose codes stand under `Runs`. One run covers every part in the file, a figure in perspective is not asked. An item ends with `-> left out: ` only for a reason about the figure, such as a sock that no view shows, or with the words of the user.
-
-After `READY` the same command goes on with steps 14 to 23 in `finish.md`, beside `items.md`. A line is closed by the files behind it, which have to exist, or by `not asked: why` for steps 14 to 21. For an existing model without a study, `python3 "$SKILL/scripts/steps.py" PROJECT --finish` keeps the same list in the folder of the project.
-
-To compare a model that was not built from the study, such as one you were asked to review, pass `--finished` to `overlay.py` and `silhouette_check.py`.
+For an independently supplied mesh, use `steps.py PROJECT --finish` in a separate project. Fill `source_provenance`, the exact source and the requested work in `finish.json`. A file path or handwritten state alone cannot close an audit. `steps.py PROJECT --finish --check` checks that limited scope, including final views and reimport. It explicitly leaves steps 1–13 unverified. A v3 study remains readable as history only.
 
 ## When a turn ends
 
-`SKILL.md` carries a hook for Claude Code, which runs `stop_check.py` whenever the agent ends a turn after the skill was loaded. It changes no settings and is gone with the session.
-
-| At the end of the turn | It does |
-| --- | --- |
-| A step is open on a character that was worked on in this session | Sends the agent back to that step |
-| The agent stops again without having done anything | Lets it stop and tells the user which step is open |
-| Every step is closed, and the answer does not name `handover.md` | Asks for it once |
-| Geometry was built and there is neither a study nor a `finish.md` | Asks once for step 1 |
-| The user asked for a stopping point, a question or something else | The agent says so and stops. It is asked at most once per state of the work, and never while a task runs in the background |
-
-Claude Code may announce the reminder as a stop hook problem. Nothing is broken then. The hook runs only when the skill was loaded as a skill, not when an agent was told to read the file `SKILL.md`.
-
-Codex takes no hooks from a skill. The user can add the same check to `~/.codex/hooks.json` and approve it once with `/hooks`. This changes their settings, so leave it to them. `--every-session` keeps it quiet in sessions that never opened the skill:
-
-```json
-{"hooks": {"Stop": [{"hooks": [{
-  "type": "command",
-  "command": "python3 ~/.codex/skills/blender-character-modeling/scripts/stop_check.py --every-session",
-  "commandWindows": "python C:/Users/NAME/.codex/skills/blender-character-modeling/scripts/stop_check.py --every-session",
-  "timeout": 60
-}]}]}}
-```
-
-Without a hook the tools alone hold the order, and `progress.md` shows where the character stands.
+The Claude installation retains a Stop reminder for unfinished character work. A reminder is supplementary. Use the same `steps.py --check` command in Codex and Claude. Keep unrelated host settings unchanged. If the user requested a stopping point, identify the last verified check, the open one and its evidence.
 
 ## Set the bald head beside a human one
 
@@ -118,9 +64,9 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-01-head.bl
 | How far the back of the head falls short of a human one between the ear lobe and the brow, as a share of its length | | Up to 8% |
 | How far the cheek stands past the eye socket in the outline from 40 degrees, as a share of chin to eye | 2.5% | 1% to 6% |
 | Hollows and ridges, the sharpest inward bend from the eye down to the chin | 0.4 | Up to 1.5 |
-| How much bigger the face is than the drawn `jaw` and `profile` | | Up to 3% of chin to eye |
+| Jaw widths from 10% of chin-to-eye height upward, side profile and chin tip height checked separately | | Up to 3% of chin to eye |
 
-- `NOT YET` names the number and what to change, such as a row of the cheek table or the nape line. When the character is meant to differ, such as a gaunt old man, `--explain "his cheeks are sunken in the concept"` accepts it, and the reason reaches the user.
+- Read the numbered departures, verify the construction and repair outliers. Use `--explain "NUMBER=reason grounded in this reference"` for an individual stylized anatomical proportion. Give at least six distinct words. Repeat for another eligible issue. A drawing offset must be fixed, including the chin tip.
 - It also names a lash, a brow or a lid whose outer end runs back along the side of the head. Hair hides that fault later.
 - `--head NAME --levels CHIN,MOUTH,NOSE,EYE,BROW` checks a head that `head(face)` did not build.
 
@@ -140,7 +86,7 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-05.blend" 
 | `outline.md` | Overlap and edge error of every view, how far the middle of the trunk and of the legs sits off, and both edges of sheet and model at 90 heights. `--rows` changes the count |
 | `<view>/` | What [`silhouette_check.py`](#compare-the-outline-with-a-reference-view) writes, with the largest mismatches in `report.json` |
 
-- It passes and fails nothing. `part_check.py` and `deliver.py` ask whether a figure with every item on it was measured, and whether `items.md` answers for every view.
+- Every applicable view must pass its regional measurements and individual projected paths. Examine the model-only overlay for missing features. An overlap below 85% fails the whole outline. The final delivery applies the additional 94% target below.
 - A run on an unfinished figure writes the same files and does not count.
 - After a correction run it again. Your lines in `items.md` stay, write the new code.
 
@@ -154,12 +100,12 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" 
   --study "$PWD/study" --out "$PWD/parts-01"
 ```
 
-- **Pink frames.** Color and outline of sheet and model are compared pixel by pixel, each with the most similar one within 0.6% of the figure's height, so that a line drawn a hair beside its place is no difference. What is left and large enough gets a frame, on the face from a smaller size on. A frame says that something differs, never what. Faint stains and soft dents stay below it and are yours to find.
+- **Pink frames.** Inspect each local comparison and look for subtle stains, steps and occlusions outside the boxes. A frame intersecting the head or face must clear after a fix or have an explicit user decision. An improved average cannot settle that frame.
 - It opens the lines in `items.md`, and `deliver.py` reads them there. [What may stay](build-parts.md#what-may-stay) tells which reasons count.
 - Keep the directory of the last look. The next run compares its pictures with the new ones and asks only about those that changed.
 - The look counts for the file it was taken on. After any change, also of a color, run it on the new build.
 - `--flat` is for a character that keeps flat colors, `--collection NAME` for a file that holds more than the character.
-- A view drawn in perspective has no frames. The model stands beside it from the side that `turn` names in `views.json`, and your eye decides. Compare a render from the source camera as well.
+- For a perspective picture, use the saved matched camera. Inspect the projected close-up, including its crop, at the same source scale.
 
 ## Hand over the model
 
@@ -173,18 +119,18 @@ blender --background --factory-startup --disable-autoexec "$PWD/build-12.blend" 
 
 | Check | Passes when |
 | --- | --- |
-| Items | Every item in `items.md` names objects that are in the file, or ends with `-> texture` or `-> left out: why`. No leftover is open |
+| Items | Exact carriers, `-> texture` with the painted boundary, or a documented `-> left out: user: their words`. No unresolved critical item. |
 | Whole figure | [The outline was measured in every view](#measure-the-outline-of-the-whole-figure) and `items.md` answers for each |
-| Parts | [Every picture of the look](#set-every-part-beside-the-sheet) was opened, every frame and wireframe is described, every line says `same` or ends with `-> stays: ` and [a reason that counts](build-parts.md#what-may-stay), and the look was taken on this file |
+| Parts | Open and describe [every comparison](#set-every-part-beside-the-sheet). Cite an item-specific passing key for identity, document true hidden items, answer all frame and wire prompts and resolve [residual differences](build-parts.md#what-may-stay) on this exact build. |
 | Loose parts | Every part comes within a thousandth of the figure's height of the rest, or rings it or lies inside it like a bracelet on an arm. `--explain "Halo=it floats above the head in the sheet"` accepts one that hangs free |
-| Bald head | It was checked, its lines in `items.md` are written, and it moved by less than 2.5% of chin to eye since. A character without a human face has the line `- none: ` and why there |
-| Outline | The model overlaps the drawn figure by 94% or more in every view. Between 85% and 94% it needs a reason, which counts once the outline was measured on two builds or names two views that contradict each other |
-| Mesh | No face without four sides, no skewed quad, no face through its own shell, no shell inside out |
+| Head | Check the exact current shape, the original facial landmarks and the user-facing comparison. Reopen changed evidence. |
+| Outline | Every measured region must pass. Aim for 94% or better overlap per view. From 85% to 94% document a measured improvement in this view or quote a recorded user decision. |
+| Mesh | Use [mesh policy](workflow.md#mesh-policy). HIGH requires a quad cage, without skewed quads, crossing faces or inverted shells. Follow the user's construction constraints. |
 | Colors | A material carries a picture of the sheet, made by `project_colors.py`, and every picture is packed |
 
-- `--explain left="the sheet draws the bag on the other hip in this view"` gives the reason for one view, `--explain colors="..."` the reason for flat colors. The reasons end up in the report and the user reads them, so name what differs and why it stays. Correct the model where it can be corrected.
+- Use `--explain 'left=The corrected hem follows the front view across the raised shoe'` only for a verified improvement in that view. Use `--explain 'colors=The source uses flat color across every garment panel'` for flat colors. Describe the actual observation and why it remains. These explanations appear in the handoff.
 - Read `outline-<view>/overlay.png` first when a view fails: red is missing, blue is too much. A model that sits off as a whole is moved before any part is changed.
-- The `READY` lines hold the path, the overlap of every view, the triangle counts and what is left to [judge by eye](#audit-edge-flow). Three files in `--out` belong into the handoff:
+- Read the HIGH report, each view, triangle counts and remaining [wireframe checks](#audit-edge-flow). Finish any requested downstream work and require a successful final `--check` before calling the asset complete.
 
 | File | Holds |
 | --- | --- |
@@ -343,7 +289,7 @@ blender --background --factory-startup --disable-autoexec character.blend \
 
 ## Audit edge flow
 
-A cage can be all quads, closed and manifold while its rows are sheared, bunched or cut across the features. Measure the shape of the quads, then look at the wireframe. Run it on each part once its shape holds and repair what it shows once. Before UVs and color run it on the whole figure until it passes. `deliver.py` runs it once more on the file you hand over.
+Check for sheared rows, congestion and loops that cut across features. Measure the quads and inspect the wireframe. Address critical geometry errors before continuing. Recheck affected parts after a topology change and pass the whole HIGH audit before UVs and color are accepted.
 
 ```bash
 blender --background --factory-startup --disable-autoexec character.blend \

@@ -14,7 +14,7 @@ from line_art import area, color_edges, contours, difference, enlarged, labelled
 from reference_stage import read_sheet
 
 SIDES = ("front", "back", "side_pos_x", "side_neg_x")
-VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "gaps", "shadow", "guide_rows", "tolerance", "mask", "check_only", "perspective", "turn"}
+VIEW_KEYS = {"name", "view", "sheet", "image", "crop", "ignore", "solid", "gaps", "shadow", "guide_rows", "tolerance", "mask", "check_only", "perspective", "turn", "camera", "origin"}
 OTHER_KEYS = {"name", "view", "image", "crop", "turn", "eye", "chin"}
 SHADOW = {"depth": 0.045, "dark": 0.55, "tint": 0.035}
 UNSURE = {"wide": 0.02, "off": 0.012}
@@ -183,23 +183,24 @@ class Other:
         return rgba[..., :3] * rgba[..., 3:] + (1 - rgba[..., 3:])
 
 
-def entries_of(path):
+def entries_of(path,original=None):
+    from evidence_paths import view_paths
     with path.open(encoding="utf-8") as fp:
         entries = json.load(fp)
     if not isinstance(entries, list) or not entries:
         raise ValueError(f"{path.name} holds a list with at least one view")
-    return entries
+    return [view_paths(row,original,path.parent.resolve()) for row in entries]
 
 
-def read_others(path):
-    others = [Other(entry, path.parent) for entry in entries_of(path) if entry.get("view") == "other"]
+def read_others(path,original=None):
+    others = [Other(entry, path.parent) for entry in entries_of(path,original) if entry.get("view") == "other"]
     if len({other.name for other in others}) < len(others):
         raise ValueError("Two pictures share a name. Give each its own name")
     return others
 
 
-def read_views(path, height, extra=()):
-    entries = [entry for entry in entries_of(path) if entry.get("view") != "other"]
+def read_views(path, height, extra=(),original=None):
+    entries = [entry for entry in entries_of(path,original) if entry.get("view") != "other"]
     if not entries:
         raise ValueError(f"{path.name} holds no front or side view")
     known = VIEW_KEYS | set(extra)
@@ -207,6 +208,8 @@ def read_views(path, height, extra=()):
     for entry in entries:
         if set(entry) - known or entry.get("view") not in SIDES or not {"sheet", "image"} <= set(entry):
             raise ValueError(f"Check this view: {entry}. Known keys: {sorted(known)}, sides: {SIDES}")
+        if entry.get("origin","original")!="original":
+            raise ValueError("Only original sources are measurement views. Put generated guides in other views and label estimates inferred")
         if "turn" in entry and not (entry.get("perspective") and 0 <= entry["turn"] < 360):
             raise ValueError(f"{entry.get('name', entry['view'])}: turn, from 0 to 360 degrees, goes with \"perspective\": true. 45 shows the front left of the character, whose nose points to screen left")
         options = argparse.Namespace(
@@ -251,13 +254,26 @@ def open_study(folder):
     with path.open(encoding="utf-8") as fp:
         study = json.load(fp)
     source = folder / study["views_file"]
-    if fingerprint(source) != study["views_sha256"]:
+    if study.get("sources"):
+        from contract import source_keys
+        now=source_keys(source,pixels_only="calibration" in study,original=study.get("project_root"))
+        changed=[n for n in set(now)|set(study["sources"]) if now.get(n)!=study["sources"].get(n)]
+        if changed:
+            raise ValueError(f"Re-study the changed source views {sorted(changed)}")
+    elif fingerprint(source) != study["views_sha256"]:
         raise ValueError(f"{source.name} changed after the study. Run study_sheet.py again")
-    views = read_views(source, study["height"])
+    views = read_views(source, study["height"],original=study.get("project_root"))
     with (folder / "lines.json").open(encoding="utf-8") as fp:
         drawn = json.load(fp)
     for view in views:
         view.drawn = [(kind, np.array(points)) for kind, points in drawn[view.name]]
+    if study.get("comparison") and (folder/"plan.json").is_file():
+        from contract import load
+        from source_agreement import activate
+        from steps import Steps
+        plan=load(folder/"plan.json")
+        if plan.get("primary_views"):
+            activate(views,load(folder/study["comparison"]),plan,Steps(folder).approved)
     return views, study
 
 

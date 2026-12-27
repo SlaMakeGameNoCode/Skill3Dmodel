@@ -15,15 +15,29 @@ from marks import coded
 from measure_sheet import grid_lines
 from sheet_view import open_study, pixels, save_picture
 from steps import Steps, require, seal
+from projection import perspective,camera_setup,project
 from study_sheet import step_for
 
 RED, BLUE = (0.9, 0.05, 0.05), (0.05, 0.3, 0.9)
-AROUND = 315, 45, 135, 225
+AROUND = 315, 45, 135, 225, 270
+
+
+def ink_shell(obj,modifier):
+    """Exclude only the inverted outline helper made by draw_outline, never an arbitrary modifier by name."""
+    if (modifier.type!="SOLIDIFY" or modifier.name.split(".")[0]!="Outline" or
+            not modifier.use_flip_normals or modifier.use_rim or abs(modifier.offset-1.)>1.e-6):
+        return False
+    index=modifier.material_offset
+    if not 0<index<len(obj.material_slots):
+        return False
+    material=obj.material_slots[index].material
+    return bool(material and material.use_backface_culling and material.node_tree and
+                any(n.type=="BSDF_TRANSPARENT" for n in material.node_tree.nodes))
 
 
 @contextmanager
 def without_ink(objects):
-    shells = [m for obj in objects for m in obj.modifiers if m.name == "Outline" and m.show_viewport]
+    shells = [m for obj in objects for m in obj.modifiers if m.show_viewport and ink_shell(obj,m)]
     for shell in shells:
         shell.show_viewport = False
     bpy.context.view_layer.update()
@@ -36,13 +50,13 @@ def without_ink(objects):
 
 
 def flat(view, points):
-    across = points @ np.array(view.right)
-    return np.stack([across / view.unit + view.sheet["axis_x"], view.sheet["ground_y"] - points[:, 2] / view.unit], axis=1)
+    return project(view, points)
 
 
 class Stage:
     def __init__(self, objects):
         self.corners = []
+        self.copies = {}
         bpy.context.view_layer.update()
         deps = bpy.context.evaluated_depsgraph_get()
         scene = self.scene = bpy.data.scenes.new("Overlay")
@@ -52,7 +66,13 @@ class Stage:
             mesh.transform(ev.matrix_world)
             if ev.matrix_world.determinant() < 0:
                 mesh.flip_normals()
-            scene.collection.objects.link(bpy.data.objects.new("Overlay", mesh))
+            copy = bpy.data.objects.new("Overlay", mesh)
+            # Preserve object-linked overrides as well as shared mesh materials.
+            for i,slot in enumerate(ev.material_slots):
+                if i<len(mesh.materials) and slot.link=="OBJECT":
+                    mesh.materials[i]=slot.material.original if slot.material else None
+            scene.collection.objects.link(copy)
+            self.copies[obj.name] = copy
             self.corners += [ev.matrix_world @ Vector(c) for c in ev.bound_box]
         camera = bpy.data.objects.new("Overlay", bpy.data.cameras.new("Overlay"))
         scene.collection.objects.link(camera)
@@ -80,15 +100,20 @@ class Stage:
         depth = [c.dot(view.toward) for c in self.corners]
         room = max(max(depth) - min(depth), scale)
         camera = scene.camera
+        camera.data.type="ORTHO"
+        camera.data.shift_x=camera.data.shift_y=0
+        camera.data.sensor_fit="AUTO"
+        camera.data.dof.use_dof=False
         camera.data.ortho_scale = scale
         camera.data.clip_start, camera.data.clip_end = room * 0.01, room * 4
         camera.location = view.right * across + Vector((0, 0, up)) + view.toward * (max(depth) + room)
         camera.rotation_euler = (-view.toward).to_track_quat("-Z", "Y").to_euler()
         scene.render.resolution_x, scene.render.resolution_y = (n * zoom for n in size)
+        crop=camera_setup(scene,view,box,zoom) if perspective(view) else np.s_[:,:]
         scene.render.filepath = str(path.absolute())
         if "FINISHED" not in bpy.ops.render.render(scene=scene.name, write_still=True):
             raise RuntimeError("Render failed")
-        found = pixels(path)
+        found = pixels(path)[crop]
         path.unlink()
         return found
 
@@ -125,7 +150,9 @@ def lines_of(view, curves):
     if not curves:
         return view.drawing()
     corner = np.array(view.box[:2])
-    drawn = [("detail", np.array([view.to_pixel(*p) for p in curve["points"]]) - corner) for curve in curves.values()]
+    drawn = [("outline" if curve.get("group")=="silhouette" else "detail",
+              np.asarray(curve["pixels"] if "pixels" in curve else [view.to_pixel(*p) for p in curve["points"]]) - corner)
+             for curve in curves.values()]
     return drawn + [line for line in view.drawing() if line[0] == "outline"]
 
 
@@ -211,7 +238,7 @@ def parse_args():
 def main():
     args = parse_args()
     if not args.finished:
-        require(args.study)
+        require(args.study).new_run(args.out)
     views = open_study(args.study)[0]
     names = {view.name for view in views}
     for name, *_ in args.close:
@@ -235,8 +262,8 @@ def main():
     print("Open every picture: " + ", ".join(str(args.out / name) for name in made))
     if not args.finished:
         steps = Steps(args.study)
-        steps.note(overlay=[obj.name for obj in selected], run=str(args.out.resolve()), seals=seals)
-        steps.open_run(args.out)
+        steps.record_run(args.out,seals,[Path(bpy.data.filepath)],review=False,overlay=[obj.name for obj in selected])
+        print("Diagnostic only. A general overlay cannot close a part cycle")
         print(steps.closing())
 
 

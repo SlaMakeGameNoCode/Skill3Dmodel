@@ -7,14 +7,16 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(Path(os.environ.get("SKILL", HERE.parents[1])) / "scripts"))
 from section_loft import smooth_path
+sys.path.insert(0,str(HERE.parent))
+from lesson import DollLines, Lesson
 from shape_kit import (
-    Drawing, Face, Figure, ball, band, bring, cloth, dense_head, edge_of, fitted, head, hoop, host, loft, plate, scalp, spots_of, strip, swollen, tube, two_views,
+    Drawing, Face, ball, band, bring, cloth, dense_head, edge_of, fitted, head, hoop, host, loft, plate, scalp, spots_of, strip, swollen, tube, two_views,
 )
 
 out = Path(sys.argv[sys.argv.index("--") + 1])
 d = Drawing(HERE / "curves.json")
 F, S = "front", "left"
-f = Figure({
+f = Lesson({
     "Skin": {"color": "#fbe3d8"}, "White": {"color": "#f7f7f8"}, "Iris": {"color": "#b5483c"}, "Pupil": {"color": "#33191a"}, "Lash": {"color": "#17110f"}, "Lips": {"color": "#c07f78"},
     "Hair": {"color": "#33292a"}, "Ribbon": {"color": "#dfe2e6"}, "Dress": {"color": "#e9ebf1"}, "Trim": {"color": "#8b7160"}, "Dark": {"color": "#272b2f"}, "Trousers": {"color": "#2b343b"},
     "Sheer": {"color": "#64534b"}, "Gold": {"color": "#c9a581"}, "Glass": {"color": "#c3d3ea"}, "Bead": {"color": "#4fa9bd"}, "Shoe": {"color": "#2c2324"}, "Sole": {"color": "#c9a483"},

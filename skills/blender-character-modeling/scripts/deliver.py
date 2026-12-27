@@ -11,14 +11,19 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import edge_flow
 import soundness
-from blender_review import array, audit, clay_views, framing, poor_quads, select_objects, suppress_modifiers, verdict
+from blender_review import array, audit, clay_views, framing, poor_quads, character_objects, mesh_coverage, suppress_modifiers, verdict
 from head_check import bald_head
 from overlay import show
-from marks import write_code
+from marks import coded, write_code
 from part_check import hanging, painted, told
 from sheet_view import open_study, pixels, save_picture
 from silhouette_check import compare
-from steps import ASKED, TASK, Steps, fingerprint, listed, numbered, refused, seal
+from steps import ASKED, TASK, EASY, Steps, fingerprint, listed, numbered, refused, seal
+from contract import files, hash_file, load, valid_text
+from finish import init_finish
+from workflow import Flow
+from stage_check import validate_live
+from mesh_policy import topology, construction, summary as mesh_summary, compare_export
 
 GOOD, POOR, DRIFT = 0.94, 0.85, 0.01
 AROUND = {"front": (0, -1, 0), "three_quarter": (1, -1, 0), "back_three_quarter": (-1, 1, 0)}
@@ -38,8 +43,8 @@ def parse_args():
     p.add_argument("--study", type=Path, required=True, help="Directory written by study_sheet.py")
     p.add_argument("--out", type=Path, required=True, help="New directory for the report and the pictures to show")
     p.add_argument("--save", type=Path, required=True, help="New .blend, written only when every check passes")
-    p.add_argument("--explain", type=explained, action="append", default=[], metavar="NAME=WHY", help=f"Accept an outline between {POOR:.0%} and {GOOD:.0%} that was measured on two builds, a part that hangs free, or flat colors, with the reason the user will read")
-    p.add_argument("--collection", help="Exact collection name, includes descendants")
+    p.add_argument("--explain", type=explained, action="append", default=[], metavar="NAME=WHY", help=f"Accept an outline between {POOR:.0%} and {GOOD:.0%} that improved on a revised build, a part that hangs free, or flat colors, with the reason the user will read")
+    p.add_argument("--collection", help="Optional collection containing every renderable character mesh")
     p.add_argument("--exclude-modifier", default="^(Outline|Subdivision)$", help="Modifiers muted while the mesh is audited (regex)")
     args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else [])
     args.frame = args.include = args.exclude = None
@@ -61,19 +66,33 @@ def largest_misses(cells, most=4, apart=0.06):
     return "; ".join(f"{cell['kind']} at " + " ".join(f"{axis} {value:.3f}" for axis, value in cell["model"].items()) for cell, _ in chosen)
 
 
+def approval(steps,name,why):
+    quote=why.partition(":")[2].strip()
+    return {quote} if quote in steps.decisions() and steps.approved("accept",name,quote) else set()
+
+
+def technique(steps,name,why):
+    # A reference drawn with flat colors or intentionally suspended objects
+    # needs a description. It never waives a color, shape or remaining-frame check.
+    if why.casefold().startswith("user:"):
+        return refused(why,False,decisions=approval(steps,name,why))
+    if EASY.search(why) or not valid_text(why,5):
+        return "describe the visible source evidence for this construction choice"
+    if name=="colors" and not re.search(r"flat|uniform|solid|unshaded|constant|đồng nhất|màu phẳng|đơn sắc|đồng màu",why,re.I):
+        return "identify the flat or uniform coloring visible in the source"
+    return None
+
+
 def outlines(objects, views, folder, reasons, steps):
     rows, problems = {}, []
     for view in views:
-        if view.entry.get("perspective"):
-            rows[view.name] = {"overlap": None, "accepted": "drawn in perspective, so it was compared by eye and no tool measured it"}
-            continue
         place = folder / f"outline-{view.name}"
         found = compare(objects, view, place)
         rows[view.name] = row = {k: found[k] for k in ("overlap", "edge_px", "best_fit", "worst")}
         if found["overlap"] >= GOOD:
             continue
         why = reasons.get(view.name)
-        no = refused(why, steps.outline_tried(), steps.names()) if why else None
+        no = refused(why,steps.outline_tried(view.name,found["overlap"]),decisions=approval(steps,view.name,why)) if why else None
         row["accepted"] = why if found["overlap"] >= POOR and not no else None
         if row["accepted"]:
             continue
@@ -150,6 +169,8 @@ def cell(text):
 def handover(steps, path, saved, stays, others, framed):
     task = steps.said(TASK)
     lines = ["# Handover", "", f"File: `{saved}`", "", *(f"- {name}: {cell(task.get(name, ''))}" for name in ASKED), "", "## What still differs from the sheet", ""]
+    if not stays:
+        lines.append("No unresolved difference was recorded within the measured views and tolerances. The sheet cannot establish all hidden surfaces.")
     if framed:
         lines += ["Each pair shows the sheet and then the model. The pink frames were set by measurement, not by the one who built the model.", "", "![What still differs](differences.png)", ""]
     if stays:
@@ -158,14 +179,15 @@ def handover(steps, path, saved, stays, others, framed):
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def reopened(path):
-    bpy.ops.wm.open_mainfile(filepath=str(path.resolve()))
-    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and not obj.hide_render]
+def reopened(path,args):
+    bpy.ops.wm.open_mainfile(filepath=str(path.resolve()),load_ui=False,use_scripts=False)
+    meshes = character_objects(bpy.context.scene,args)[0]
     pictures = [image for image in bpy.data.images if image.source in {"FILE", "TILED"} and image.users]
     return {
         "file": str(path.resolve()),
         "sha256": fingerprint(path),
         "meshes": len(meshes),
+        "coverage":mesh_coverage(meshes,args.collection),
         "faces": sum(len(obj.data.polygons) for obj in meshes),
         "without_material": [obj.name for obj in meshes if not any(slot.material for slot in obj.material_slots)],
         "pictures": {image.name: {"size": list(image.size), "packed": bool(image.packed_files)} for image in pictures},
@@ -177,11 +199,14 @@ def reopened(path):
 def main():
     args = parse_args()
     steps, views = Steps(args.study), open_study(args.study)[0]
+    steps.new_run(args.out)
     reasons = dict(args.explain)
-    objects, _ = select_objects(bpy.context.scene, args)
+    objects, _ = character_objects(bpy.context.scene, args)
     deps = bpy.context.evaluated_depsgraph_get()
     counts = {obj.name: audit(obj, obj.evaluated_get(deps)) for obj in objects}
-    objects = [obj for obj in objects if counts[obj.name]]
+    empty=[obj.name for obj in objects if not counts[obj.name]]
+    if empty:
+        raise ValueError(f"Cannot certify unevaluated or empty meshes: {empty}")
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
     model, free = fingerprint(bpy.data.filepath), hanging(objects)
@@ -189,9 +214,21 @@ def main():
     if unknown:
         raise ValueError(f"--explain knows the views of the study, colors and the parts that hang free: {', '.join(free) or 'none here'}. Not {sorted(unknown)}")
     for name in {"colors", *free} & set(reasons):
-        if no := refused(reasons[name], True, ()):
+        if no := technique(steps,name,reasons[name]):
             raise ValueError(f"--explain {name}: {no}")
     problems = steps.before_look([obj.name for obj in objects]) + bald_head(objects, steps)
+    if problems:
+        raise ValueError("NOT READY. "+numbered(problems))
+    if args.exclude_modifier!="^(Outline|Subdivision)$":
+        raise ValueError("Use the standard modifier policy for delivery")
+    stamp=validate_live(steps,objects,views,"delivery")
+    flow=Flow(steps)
+    plan=flow.plan
+    problems+=topology(objects,plan["topology"],plan["rules"])
+    problems+=construction(objects,plan["rules"],steps.items.parent)
+    original=mesh_summary(objects)
+    if original["missing"]:
+        problems.append("Missing material images")
     args.out.mkdir(parents=True)
     pictures = [str(args.out / name) for name in show(objects, views, args.out)]
     rows, missed = outlines(objects, views, args.out, reasons, steps)
@@ -208,17 +245,33 @@ def main():
     ]
     problems += steps.before_handover(model)
     audited = mesh_rows(objects, args.out / "wireframe", args.exclude_modifier)
-    passed, lines = verdict(audited)
+    # The master exception list is checked face by face above. Crossing and quad faults still apply.
+    verdict_rows=audited if plan["topology"]=="HIGH" else [{**r,"edge_flow":{**r["edge_flow"],"other_faces":0}} for r in audited]
+    passed, lines = verdict(verdict_rows)
     if not passed:
         problems.append(f"Step 13, mesh: {lines[0]}. Bad quads are red in {args.out / 'wireframe'}")
     heavy = sorted(objects, key=lambda obj: -counts[obj.name]["evaluated_triangles"])[:5]
     found = steps.looked()
     report = {
         "ready": not problems,
+        "coverage":mesh_coverage(objects,args.collection),
         "model": bpy.data.filepath,
         "sha256": model,
         "problems": problems,
         "outlines": rows,
+        "regional": stamp["results"],
+        "measurement_board": flow.latest["board"]["board"],
+        "trace_board": str(Path(flow.latest["board"]["board"]).with_name("profiles.json")),
+        "reviewed_joins":plan.get("joins",[]),
+        "region_owners":flow.owners(),
+        "absent":plan.get("absent",{}),
+        "absence_views":plan.get("absence_views",{}),
+        "other_borders":plan.get("other_borders",{}),
+        "cameras": stamp["cameras"],
+        "turned_color":stamp["turned_color"],
+        "visible_features":{k:{a:r[a] for a in ("visible_color","diameter") if r.get(a)}
+                            for k,r in stamp["results"].items() if r.get("visible_color") or r.get("diameter")},
+        "mesh_kind":plan["topology"],
         "mesh": lines,
         "triangles": {
             "cage": sum(counts[obj.name]["base_triangles"] for obj in objects),
@@ -244,6 +297,10 @@ def main():
         sys.exit(1)
     share = {name: f"{name} {row['overlap']:.1%}" if row["overlap"] else f"{name} not measured" for name, row in rows.items()}
     others = [f"{share[name]}: {row['accepted']}" for name, row in rows.items() if row.get("accepted")]
+    turns=stamp["turned_color"]
+    others.append("Checked interior color at "+", ".join(map(str,turns["angles"]))+" degrees. Small or concealed regions still need visual inspection.")
+    if turns["insufficient"]:
+        others.append("Too few reference pixels for a separate rotation palette on "+", ".join(turns["insufficient"]))
     others += [f"{name} hangs free: {reasons[name]}" for name in free]
     others += [f"left out {name}: {why}" for name, why in report["left_out"].items()]
     if report["only_painted"]:
@@ -260,17 +317,46 @@ def main():
     if steps.study.get("not_entered"):
         others.append(f"pictures that lie beside the sheet and were not used: {listed(steps.study['not_entered'], 12)}")
     others += [f"no answer yet from the user about: {name}" for name in steps.unanswered()]
+    measurements=load(steps.folder/"measurements.json")
+    others += [f"{key} {r['source']}: {r.get('why','')}" for key,r in measurements.items() if r["source"] in ("unknown","inferred")]
+    limited=[k for k,r in stamp["results"].items() if r["resolution_limited"]]
+    if limited:
+        others.append(f"Resolution limited to the source pixels. Percentage precision is unverified for {', '.join(limited)}")
+    others += [f"{key}: {reason}" for key,reason in plan.get("absent",{}).items()]
+    others += [f"{view} edge {idx}: {data}" for view,edges in plan.get("other_borders",{}).items() for idx,data in edges.items()]
+    others += [f"Absence evidence for {key}: {evidence}" for key,evidence in plan.get("absence_views",{}).items()]
+    others += [f"Intentional contact: {item}" for item in plan.get("joins",[])]
+    others += [f"Step {n} outside scope. User request: {steps.said(TASK)['asked']}" for n in range(14,22) if n not in plan["requested"]]
+    if any(view.entry.get("perspective") for view in views):
+        others.append("Perspective agreement is projected in fitted cameras. Hidden depth remains unverified")
     framed = differences(steps, found["stays"], args.out / "differences.png")
     args.save.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(bpy.data.filepath, args.save)
+    others.append(f"Checked all {len(objects)}/{len(objects)} renderable meshes. See coverage in report.json for the complete list")
     handover(steps, args.out / "handover.md", args.save.resolve(), found["stays"], others, framed)
     triangles = report["triangles"]
-    again = reopened(args.save)
+    again = reopened(args.save,args)
     with (args.out / "reopened.json").open("x", encoding="utf-8") as fp:
         json.dump(again, fp, indent=1, ensure_ascii=False)
         fp.write("\n")
-    steps.note(delivered=str(args.save.resolve()), sha256=model, page=str((args.out / "handover.md").resolve()))
-    print(f"READY: {args.save.resolve()}")
+    reopened_objects=character_objects(bpy.context.scene,args)[0]
+    reopen_issues=compare_export(original,mesh_summary(reopened_objects))
+    if reopen_issues or again["sha256"]!=model or again["without_material"]:
+        raise ValueError(f"NOT READY. Reopened file differs: {reopen_issues}, {again['without_material']}")
+    reviewed=files([*pictures,*(args.out/"wireframe"/f"{name}.png" for name in AROUND)])
+    receipt=dict(delivered=str(args.save.resolve()),sha256=model,page=str((args.out/"handover.md").resolve()),
+                 final_views=reviewed,reopened=hash_file(args.out/"reopened.json"),look_key=steps.look_key())
+    proof=[args.save,args.out/"handover.md",args.out/"report.json"]
+    if not plan["requested"] and not plan["exports"]:
+        seals={}
+        for i,raw in enumerate(reviewed,1):
+            name=f"review-{i:02d}-{Path(raw).name}"
+            seals[name]=seal(f"{args.out.name} {name}",coded(pixels(Path(raw))[...,:3],args.out/name))
+        steps.record_run(args.out,seals,proof,**receipt)
+    else:
+        steps.note(files=files(proof),**receipt)
+    init_finish(steps.items.parent,steps,str(args.save.resolve()))
+    print(f"HIGH CHECKED: {args.save.resolve()}. Run steps.py --check for the complete request")
     print("Outline " + ", ".join(share.values()))
     print(f"Triangles {triangles['cage']} in the cage, {triangles['with_modifiers']} with modifiers. Heaviest: " + ", ".join(f"{k} {v}" for k, v in triangles["heaviest"].items()))
     print("\n".join(lines))

@@ -10,7 +10,8 @@ from blender_review import array
 from drawn_curves import Drawing
 from face_lines import Face
 from head_cage import dense_head, fitted, head, scalp
-from head_check import MOVED, base_mesh, moved, on_face
+from contract import hash_file,load
+from workflow import Flow
 from section_loft import Cage, add_cap, ball, distance_along, fit_limit, grid_normals, lay_out, loft, mirrored, pack, slab, surface
 from steps import require
 from surface_parts import Heights, Host, band, disc, edge_line, expanded, fill, plate, spots_of, strip, two_views, unit
@@ -250,12 +251,23 @@ def bring(path, object, seat=None, turn=0.0):
 
 
 class Figure:
-    def __init__(self, looks, drawing=None, pen=("#1c1a22", 0.0012), name="HIGH"):
+    def __init__(self, looks, drawing=None, pen=("#1c1a22", 0.0012), name="HIGH", *, stage=None, bindings=None):
         if not bpy.app.background or bpy.data.filepath:
             raise RuntimeError("Build in a fresh background Blender process")
         if not isinstance(drawing, Drawing):
             raise ValueError('Figure(looks, drawing) takes the curves of the face as well: drawing = Drawing("face-01/curves.json"), written by trace_sheet.py')
-        self.steps = require(drawing.path.parent / drawing.study)
+        self.stage=stage
+        self.steps=require(drawing.path.parent/drawing.study,rough=stage=="blockout")
+        state=Flow(self.steps)
+        if hash_file(drawing.path)!=state.latest["curves"]["trace_hash"]:
+            raise ValueError("Use the verified trace_sheet.py output for this study")
+        if stage!="blockout":
+            state.active(stage)
+            state.ready_for_unit(stage)
+        if not bindings:
+            raise ValueError("Provide the bindings file that maps the planned parts to the actual objects")
+        self.bindings=load(bindings)
+        self.allowed={s.partition("@")[0] for unit in self.bindings["units"].values() for s in unit}
         bpy.ops.wm.read_factory_settings(use_empty=True)
         self.collection = bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(self.collection)
@@ -271,6 +283,8 @@ class Figure:
         self.cages[name] = cage
         shown = fit_limit(cage) if subdivide else cage
         pairs = ((f"{name}.L", shown), (f"{name}.R", mirrored(shown))) if mirror else ((name, shown),)
+        if any(label not in self.allowed for label,_ in pairs):
+            raise ValueError(f"{name} is outside the declared {self.stage} build")
         made = [to_object(label, one, self.collection, self.material(look), subdivide, self.pen if outline else None) for label, one in pairs]
         if cage.marks:
             made[0]["head"] = json.dumps(cage.marks)
@@ -295,55 +309,27 @@ class Figure:
                 for obj, one in zip(made, (copy, mirrored(copy))):
                     obj.data.uv_layers["UV"].uv.foreach_set("vector", np.concatenate(one.uvs).astype(np.float32).ravel())
 
-    def beyond_the_head(self):
-        bald = next((obj for obj in self.objects if "head" in obj), None)
-        if self.steps is None:
-            return [], []
-        reasons = self.steps.before_parts()
-        if bald is None:
-            return reasons, []
-        points, checks = base_mesh(bald)[0], self.steps.notes("head")
-        far = moved(points, checks[-1]["head"]) if checks and not reasons else 0
-        if far > MOVED:
-            reasons = [f"Step 7, bald head: it changed by {far:.1%} of the way from chin to eye since it was checked, so look at it again"]
-        marks = json.loads(bald["head"])
-        return reasons, [obj for obj in self.objects if obj is not bald and not on_face(base_mesh(obj)[0], marks)]
-
-    def save(self, path):
-        path = Path(path).resolve()
-        bpy.context.view_layer.update()
-        reasons, later = self.beyond_the_head()
-        unmarked = bool(reasons) and not any("head" in obj for obj in self.objects)
-        if unmarked:
-            path = path.with_name(f"{path.stem}-unchecked.blend")
-        if reasons and later:
-            names = sorted({obj.name.removesuffix(".L").removesuffix(".R") for obj in later})
-            path = path.with_name(f"{path.stem}-head.blend")
-            kept = [[(cage, [obj for obj in made if obj not in later]) for cage, made in group] for group in self.groups.values()]
-            self.groups = {look: [(cage, made) for cage, made in group if made] for look, group in zip(self.groups, kept)}
-            self.groups = {look: group for look, group in self.groups.items() if group}
-            self.objects = [obj for obj in self.objects if obj not in later]
-            for obj in later:
-                bpy.data.objects.remove(obj)
-        if path.exists():
-            raise ValueError(f"{path.name} exists. Save every attempt under its own name")
+    def save(self,path):
+        from stage_check import check_rough
+        from geometry_check import Geometry
+        from overlay import without_ink
+        path=Path(path).resolve()
+        if path.suffix.lower()!=".blend" or path.exists() or path.is_symlink():
+            raise ValueError("Save every attempt to a new .blend path")
+        if any(o.type=="MESH" and o not in self.objects for o in bpy.context.scene.objects):
+            raise ValueError("Unregistered geometry outside Figure")
+        state=Flow(self.steps)
+        with without_ink(self.objects):
+            geo=Geometry(self.objects,state.plan,self.bindings)
+            if self.stage=="blockout":
+                check_rough(state.plan,geo,self.bindings)
+            else:
+                state.active(self.stage)
+                prior=state.ready_for_unit(self.stage,geo.keys)
+                allowed={*prior,self.stage,*(u for u in state.plan["parts"] if u in state.latest)}
+                if self.stage not in geo.units or set(geo.units)-allowed:
+                    raise ValueError(f"Only the current unit and earlier reviewed units may be saved: {allowed}")
         self.lay_out_uvs()
         bpy.ops.wm.save_as_mainfile(filepath=str(path))
-        print(f"{path.name}: {len(self.objects)} meshes, {sum(len(obj.data.polygons) for obj in self.objects)} quads")
-        if unmarked:
-            run = self.steps.on_model("head_check", "--head", "NAME", "--levels", "CHIN,MOUTH,NOSE,EYE,BROW", "--out", path.parent / f"{path.stem}-check", model=path)
-            print(
-                f"Not yet, so this build is called {path.name}. {reasons[0].partition(' Run on the file')[0]}\nNo head built by head(face) is in it. Build it that way, or check the one you built: {run}\n"
-                f"A character without a human face takes the line `- none: ` and why, under Bald head in {self.steps.items}. The user reads it",
-                flush=True,
-            )
-            raise SystemExit(1)
-        if reasons:
-            run = self.steps.on_model("head_check", "--out", path.parent / f"{path.stem}-check", model=path)
-            note = f"Not yet. The hair and everything after it wait for the step named below, so {path.name} holds the head and what lies on the face. {len(names)} parts are left out, first {', '.join(names[:4])}.\n" if later else ""
-            fresh = "copy the code" in reasons[0] or "Still empty" in reasons[0]
-            print(note + reasons[0].partition(" Run on the file")[0] + ("" if fresh else f"\nCheck this file: {run}"), flush=True)
-            if later:
-                raise SystemExit(1)
-        elif self.steps:
-            print(self.steps.closing())
+        print(f"Saved {self.stage} candidate {path}. Check it using stage_check.py before proceeding")
+        print(self.steps.closing())

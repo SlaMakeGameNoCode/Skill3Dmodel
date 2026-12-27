@@ -6,11 +6,14 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from blender_review import select_objects, suppress_modifiers
+from blender_review import character_objects, mesh_coverage, suppress_modifiers
 from marks import coded
 from sheet_view import open_study, pixels, spread
 from silhouette_check import compare
 from steps import Steps, fingerprint, numbered, seal
+from contract import files
+from stage_check import validate_live
+from workflow import reasons
 
 PICTURE = "lines.png"
 TALL = 1400
@@ -24,7 +27,7 @@ def parse_args():
     p.add_argument("--out", type=Path, required=True, help="New directory")
     p.add_argument("--rows", type=int, default=90, help="Heights measured between the top and the ground")
     p.add_argument("--scene")
-    p.add_argument("--collection")
+    p.add_argument("--collection",help="Optional collection containing every renderable character mesh")
     p.add_argument("--frame", type=int)
     p.add_argument("--include")
     p.add_argument("--exclude")
@@ -72,10 +75,10 @@ def written(found):
         "Edges in Blender units, from screen left to screen right, X in a front or back view and Y in a side view. "
         "`Out` is how far the model stands out past the sheet at that edge in pixels of the sheet, negative where it falls short. "
         "`Middle` is how far the middle of the model sits to the right of the middle of the sheet.", "",
-        "| View | Overlap | Edge off, half of it | 95% of it | Middle of the trunk | Middle of the legs |", "| --- | --- | --- | --- | --- | --- |",
+        "| View | Overlap | Median edge distance | 95th percentile | Maximum | Nonzero samples | Middle of the trunk | Middle of the legs |", "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, (report, rows, (trunk, legs)) in found.items():
-        lines.append(f"| {name} | {report['overlap']:.1%} | {report['edge_px']['median']:.1f} px | {report['edge_px']['p95']:.1f} px | {trunk:+.1f} px | {legs:+.1f} px |")
+        lines.append(f"| {name} | {report['overlap']:.1%} | {report['edge_px']['median']:.2f} px | {report['edge_px']['p95']:.2f} px | {report['edge_px']['maximum']:.2f} px | {report['edge_px']['off_grid']}/{report['edge_px']['samples']} | {trunk:+.1f} px | {legs:+.1f} px |")
     for name, (_, rows, _) in found.items():
         lines += ["", f"## {name}", "", "| Height | Sheet | Model | Out left | Out right |", "| --- | --- | --- | --- | --- |"]
         lines += [f"| {z:.3f} | {a[0]:.3f} to {a[1]:.3f} | {b[0]:.3f} to {b[1]:.3f} | {left:+d} | {right:+d} |" for z, a, b, left, right in rows]
@@ -87,15 +90,19 @@ def line(mask):
 
 
 def drawn(views, masks):
-    above = max(view.sheet["ground_y"] - view.box[1] for view in views)
-    below = max(view.box[3] - view.sheet["ground_y"] for view in views)
+    above = max(round(view.sheet["ground_y"]) - view.box[1] for view in views)
+    below = max(view.box[3] - round(view.sheet["ground_y"]) for view in views)
     zoom = int(np.clip(round(TALL / (above + below)), 1, 3))
     tiles = []
     for view, (reference, model) in zip(views, masks):
-        paint = (0.55 + 0.45 * view.picture[..., :3]).repeat(zoom, 0).repeat(zoom, 1)
+        # Draw only projected model coverage and both boundaries. A reference face
+        # behind a blank model would give the illusion that the model has eyes.
+        paint = np.full((*model.shape,3),.98,dtype=np.float32)
+        paint[model]=(.76,.79,.84)
+        paint=paint.repeat(zoom,0).repeat(zoom,1)
         ours, theirs = (line(np.pad(mask.repeat(zoom, 0).repeat(zoom, 1), 1))[1:-1, 1:-1] for mask in (reference, model))
         paint[ours], paint[theirs], paint[ours & theirs] = RED, BLUE, BOTH
-        lift = (above - (view.sheet["ground_y"] - view.box[1])) * zoom, (below - (view.box[3] - view.sheet["ground_y"])) * zoom
+        lift = (above - (round(view.sheet["ground_y"]) - view.box[1])) * zoom, (below - (view.box[3] - round(view.sheet["ground_y"]))) * zoom
         tiles.append(np.pad(paint, (lift, (0, 0), (0, 0)), constant_values=1.0))
     return np.concatenate(tiles, 1)
 
@@ -103,22 +110,28 @@ def drawn(views, masks):
 def main():
     args = parse_args()
     steps = Steps(args.study)
-    views = [view for view in open_study(args.study)[0] if not view.entry.get("perspective")]
-    if not views:
-        raise ValueError("Every view of this study is drawn in perspective. Compare a render from the source camera instead")
+    if waiting:=reasons(steps,"10"):
+        raise ValueError(waiting[0])
+    views=open_study(args.study)[0]
+    if args.exclude_modifier or args.include or args.exclude or args.frame is not None or args.scene:
+        raise ValueError("Use the complete saved pose for the recorded outline. Use silhouette_check.py for filtered diagnostics")
     scene = bpy.data.scenes[args.scene] if args.scene else bpy.context.scene
-    objects, _ = select_objects(scene, args)
+    objects, _ = character_objects(scene, args)
     if not objects:
         raise ValueError("No visible mesh in the requested scope")
-    waiting = steps.before_build() + steps.before_parts() + steps.parts_open([obj.name for obj in objects]) + steps.unlaid()
+    stamp=validate_live(steps,objects,views,"outline")
     if args.exclude_modifier:
         suppress_modifiers(objects, args.exclude_modifier)
     args.out.mkdir(parents=True)
     found, masks = {}, []
     for view in views:
         report = compare(objects, view, args.out / view.name)
-        reference = view.mask & ~view.ignored
-        model = (pixels(args.out / view.name / "model.png")[..., 3] >= 0.5) & ~view.ignored
+        reference = getattr(getattr(view,"correction",None),"expected",view.mask) & ~view.ignored
+        alpha = pixels(args.out / view.name / "model.png")[..., 3]
+        if view.entry.get("perspective"):
+            x0,y0,x1,y1 = view.box
+            alpha = alpha[y0:y1,x0:x1]
+        model = (alpha >= 0.5) & ~view.ignored
         rows = measured(view, reference, model, args.rows)
         found[view.name] = report, rows, middles(rows, view.height)
         masks.append((reference, model))
@@ -126,14 +139,16 @@ def main():
     code = coded(drawn(views, masks), picture)
     table.write_text(written(found), encoding="utf-8")
     for name, (report, _, (trunk, legs)) in found.items():
-        print(f"{name}: overlap {report['overlap']:.1%}, edge {report['edge_px']['median']:.1f} px, 95% within {report['edge_px']['p95']:.1f} px, middle of the trunk {trunk:+.1f} px, of the legs {legs:+.1f} px")
+        print(f"{name}: overlap {report['overlap']:.1%}, median edge distance {report['edge_px']['median']:.2f} px, 95% within {report['edge_px']['p95']:.2f} px, maximum {report['edge_px']['maximum']:.2f} px, {report['edge_px']['off_grid']}/{report['edge_px']['samples']} nonzero samples, middle of the trunk {trunk:+.1f} px, of the legs {legs:+.1f} px")
     print(f"Open {picture}: the outline of the sheet is red, that of the model blue. The numbers of every height are in {table}")
-    if waiting:
-        print(f"This run does not count as step 11 yet, which needs the whole figure:\n{numbered(waiting)}")
-        return
-    steps.note(outline={name: report["overlap"] for name, (report, *_) in found.items()}, picture=str(picture), seal=seal("outline", code), sha256=fingerprint(bpy.data.filepath))
+    errors=[f"{n}: only {r['overlap']:.1%} silhouette overlap" for n,(r,*_) in found.items() if r["overlap"]<.85]
+    steps.note(coverage=mesh_coverage(objects,args.collection),
+               outline={name: report["overlap"] for name, (report, *_) in found.items()}, picture=str(picture), seal=seal("outline", code), sha256=fingerprint(bpy.data.filepath),
+               files=files([picture,table,bpy.data.filepath,*(args.out/n/"report.json" for n in found)]),errors=errors,**stamp)
     steps.open_outline(list(found))
     print(steps.closing())
+    if errors:
+        raise ValueError(" | ".join(errors))
 
 
 if __name__ == "__main__":

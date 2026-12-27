@@ -1,5 +1,7 @@
 # Head and face
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 What a drawn head has to look like, and how its edges run. Read it at step 7 before you type the bald head, and again at steps 15 and 16 for its light mesh. The functions are in [Bald head](../build-parts.md#bald-head). Eyes, mouth and ears have [their own page](eyes-mouth-ears.md).
 
 `(07)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `B2` name a panel of the picture above it.
@@ -78,7 +80,7 @@ Compare the order of the forms, not their size. Every picture here has another c
 | Neck meets head | Rows run from the nape and from the chin down into the neck. A plain bridge between the two rings breaks there (03) | D4 |
 | Socket from above | Outer corner back, inner corner forward | E |
 
-**The patch under the jaw.** A flat triangle lies between the jawbone and the neck, from the ear lobe to just behind the tip of the chin. Give it a face group and a darker color of its own. It draws the jaw in every light, and without it the jaw sinks into the neck from the side (01, 03, 10, 63).
+**The patch under the jaw.** A triangular region tiled with quads lies between the jawbone and the neck, from the ear lobe to just behind the tip of the chin. Give it a face group and a darker color of its own. It draws the jaw in every light, and without it the jaw sinks into the neck from the side (01, 03, 10, 63).
 
 ## How a modeler grows a face by hand
 
@@ -87,7 +89,7 @@ Compare the order of the forms, not their size. Every picture here has another c
 `head(face)` builds the cage for you. This order helps when you build a head from `raw` quads, change the cage or judge a mesh made elsewhere.
 
 1. Half a plane, bent in an arc seen from above, the middle in front (A1). Two rows in the upper half, three in the lower (A2).
-2. Cut off the lower outer corner and close it with one triangle and one quad, so that the edges turn into the chin (A3, A4). The corner of the mouth will sit in that triangle.
+2. For HIGH route the corner edges into the chin with a small quad patch and keep the mouth corner free to deform. The one-triangle example in A3 and A4 is a LOW transition only.
 3. Pull one point out for the nose, the one above it in for the bridge (B). Push the forehead out, the sockets in, the cheeks out.
 4. Subdivide once and apply. Open the mouth from the corner to the middle, then split it (C). Add rings around it for the lips.
 5. Open the socket, turn it, give it a ring outside that carries the brow ridge. Run one unbroken column outside the eye from forehead to cheek (D).
@@ -106,8 +108,8 @@ Shape and mesh have separate turns. Settle the rows first, then push the form wi
 | --- | --- | --- |
 | Cheek | Big, even, nearly square quads. Rows go from the side of the nose across the cheek to the ear, columns from the lower lid straight down to the jaw. No column stops in the middle of the cheek, or the surface ripples (01) | 36, 63, 68, 69, 75, 81 |
 | Eye | Rings hug the socket, follow the brow ridge and turn down the side of the nose. Below the lower lid 3 or 4 rows run along the lid, wider apart with distance, before the cheek begins | 02, 63, 68 |
-| Lower lid on a light mesh | Two rows of triangles double the edges next to the lid. Without them a closed lid breaks into straight pieces (panel C) | 02, 81 |
-| Nose | Very few edges. Two run from the forehead down the bridge, one ring goes round the tip. The tip itself is a small fan of triangles, about 7. A tip without it is a spike | 01, 02, 52, 87 |
+| Lower lid | On HIGH add continuous paired loops. The triangle rows in panel C describe LOW density transitions only. Check the closed lid. | 02, 81 |
+| Nose | Continue the bridge into a rounded quad patch at the tip. The illustrated radial triangle fan applies only to a justified LOW area. | 01, 02, 52, 87 |
 | Mouth | Closed rings round the lips inside one diamond. A tight diamond lets the rows from cheek to chin pass outside it, so the face holds its form when it turns. A wide one gives more room for expressions (panel B) | 02, 43, 57 |
 | Jaw | 3 to 5 rows close together along the edge, from the chin to below the ear. The jaw turns sharply and still looks round | 69, 73, 79, 81, 87 |
 | Border of the face | 3 to 5 straight, clean rows from temple to chin. They carry the outline when the head turns | 02, 79 |
@@ -117,7 +119,7 @@ Shape and mesh have separate turns. Settle the rows first, then push the form wi
 
 ![Where the edge count changes on a head](../pictures/15-head-loops.jpg)
 
-The face is dense, the rest of the head is not. Change the count with one row of triangles, in places that hair covers or that never bend: across the forehead, in front of the ear, above it, behind it, along the nape, under the jaw (A). Collect them there, so that rows can still be cut everywhere else (03). In D1 and D2 every second column ends at the hairline, in D3 two rows on the side of the head become one. B is a jaw with its close rows. C is the patch under the jaw as a cut of its own. [How to change a count](../game-mesh.md#change-the-count) has the patterns.
+Reduce density behind the ear and away from bending regions with paired quad transitions on HIGH. A band of approved triangles is a LOW option only. Keep an inspectable skull beneath the hair.
 
 | Part | Count seen |
 | --- | --- |
@@ -136,5 +138,5 @@ The face is dense, the rest of the head is not. Change the count with one row of
 | Side | Four curves below the nose, lips behind the line from nose to chin, a dark strip under the jaw | Move the points of `profile`, one curve at a time |
 | Front | Widest at the forehead, two smooth sides into the chin, a woman's mouth inside the lines that drop from the inner corners of her eyes (02) | `jaw`, `mouth` |
 | From above | Forehead round, sides nearly parallel, sockets turned out | `brow` row of the cheek table, the depth of the eye corners |
-| From below | The lips bow, the underside is a clean triangle, the chin is one round tip | `mouth_side`, `throat` |
+| From below | The lips bow, the underside has a triangular outline made of quads, the chin is one round tip | `mouth_side`, `throat` |
 | Nearly side | The far socket lies deep behind the forehead (04) | Push the socket back, `eye_side` |

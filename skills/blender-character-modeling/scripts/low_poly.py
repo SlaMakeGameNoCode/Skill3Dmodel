@@ -1,8 +1,16 @@
 """Optional small-mesh checks for blender_review. Work on disposable BMesh copies."""
 
 import csv
+import math
 
 import bmesh
+
+
+def balanced_ring_scale(sides):
+    """Equalize the radial errors at vertices and edge midpoints of a circular LOW ring."""
+    if type(sides) is not int or sides<3:
+        raise ValueError("Use an integer of at least three sides")
+    return 2.0/(1.0+math.cos(math.pi/sides))
 
 
 def islands(mesh):

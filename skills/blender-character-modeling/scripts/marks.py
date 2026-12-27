@@ -28,7 +28,7 @@ GLYPHS = {
 PINK = 0.95, 0.0, 0.72
 EMPTY = 0.2, 0.75, 0.35
 BLOCK = 8
-SHIFT = 0.006
+SHIFT = 0.001
 STRONG, SOFT, WORST = 18.0, 10.0, 60.0
 LEAST, FACE = 7.0, 2.5
 TWIN = 0.3
@@ -157,7 +157,7 @@ def tall_px(view):
 def heat_of(view, model):
     drawn = np.where(view.mask[..., None], view.picture[..., :3], np.array(EMPTY, dtype=np.float32))
     ours, theirs = lab(softened(drawn)), lab(softened(model))
-    reach = max(2, round(SHIFT * tall_px(view)))
+    reach = max(1, min(2, round(SHIFT * tall_px(view))))
     heat = np.minimum(np.maximum(apart(theirs, ours, reach), apart(ours, theirs, reach)), WORST)
     heat[view.ignored] = 0
     return heat
@@ -176,14 +176,219 @@ def patches(heat, limit, thin, join, weigh):
     return found
 
 
-def differing(view, model, chin):
-    heat, scale = heat_of(view, model), 1000 / tall_px(view) ** 2
+def local_range(image):
+    """Per-channel envelope over a 3 by 3 neighborhood, without wrapping across borders."""
+    low=high=image
+    for axis in (0,1):
+        low=np.minimum(low,np.minimum(np.roll(low,1,axis),np.roll(low,-1,axis)))
+        high=np.maximum(high,np.maximum(np.roll(high,1,axis),np.roll(high,-1,axis)))
+    return low,high
+
+
+def supported_ink(source,model,valid,signal):
+    """A thinner line is supported only by the matching colors on BOTH flanks,
+    or by a corresponding stroke between two matching parts of the same surface.
+    A dark mark in the middle of blank skin has neither kind of support.
+    """
+    y,x=np.nonzero(signal)
+    keep=np.zeros(len(y),dtype=bool)
+    center=source[y,x]
+    light=np.array([.213,.715,.072],dtype=np.float32)
+    value=center@light
+    # Antialiased eye highlights can be darker than nearby sclera. They
+    # are still *brighter* than the replacement iris at their own position.
+    # Only a darker reference pixel can be a missing ink stroke.
+    neutral=(np.ptp(center,axis=1)<.20)&(value<model[y,x]@light)
+    h,w=valid.shape
+    # A two-pixel band has an interior square even when both adjacent
+    # colors survive. Treat that as an independent design element.
+    dark=np.zeros_like(signal)
+    dark[y,x]=neutral&(value<.40)
+    squares=dark[:-1,:-1]&dark[1:,:-1]&dark[:-1,1:]&dark[1:,1:]
+    thick=np.zeros_like(signal)
+    for row in (0,1):
+        for column in (0,1):
+            thick[row:row+h-1,column:column+w-1]|=squares
+    thin=~thick[y,x]
+    for dy,dx in ((0,1),(1,0),(1,1),(1,-1)):
+        # Interior samples are at least two pixels from the image edge.
+        neighbors=np.minimum.reduce([model[y+dy*k,x+dx*k]@light for k in (-2,-1,0,1,2)])
+        for d in (2,3,4):
+            ya,yb=(y-dy*d).clip(0,h-1),(y+dy*d).clip(0,h-1)
+            xa,xb=(x-dx*d).clip(0,w-1),(x+dx*d).clip(0,w-1)
+            a,b=source[ya,xa],source[yb,xb]
+            u,v=model[ya,xa],model[yb,xb]
+            matched=(valid[ya,xa]&valid[yb,xb]&(np.max(abs(a-u),axis=1)<.115)&(np.max(abs(b-v),axis=1)<.115))
+            la,lb=a@light,b@light
+            shade=np.minimum(la,lb)-value
+            ink=(np.maximum(la,lb)-value>.08)&neutral
+            seam=(np.max(abs(a-b),axis=1)>.16)&(np.max(abs(u-v),axis=1)>.13)
+            stroke=np.minimum(u@light,v@light)-neighbors
+            # Antialiasing can put the mixed ink pixel above the darker flank.
+            # On a single surface require an actual stroke of matching polarity.
+            keep|=matched&((ink&seam&thin)|(neutral&(shade>.045)&(stroke>=np.maximum(.045,.25*shade))))
+    out=np.zeros_like(signal)
+    out[y[keep],x[keep]]=True
+    return out
+
+
+def resized_spots(source,rgb,inside):
+    """A closed spot can shrink or grow by a whole rim while retaining every color.
+    Look for an annulus with one signed change, a shared center and a matching surround.
+    """
+    delta=rgb-source
+    signal=(np.max(abs(delta),axis=2)>.11)&inside
+    if not signal.any():
+        return []
+    y,x=np.nonzero(signal)
+    ids=labelled(grown(signal,1))[y,x]
+    order=np.argsort(ids,kind="stable")
+    limits=np.r_[0,np.flatnonzero(np.diff(ids[order]))+1,len(order)]
+    found=[]
+    for lo,hi in zip(limits,limits[1:]):
+        if not 8<=hi-lo<=250:
+            continue
+        u,v=x[order[lo:hi]],y[order[lo:hi]]
+        x0,y0,x1,y1=map(int,(u.min(),v.min(),u.max()+1,v.max()+1))
+        a,b=x1-x0,y1-y0
+        if min(a,b)<4 or max(a,b)>18 or min(a,b)<.6*max(a,b):
+            continue
+        cx,cy=(x0+x1)/2,(y0+y1)/2
+        core=delta[int(cy),int(cx)]
+        if np.max(abs(core))>.075:
+            continue
+        radius=((u+.5-cx)/a)**2+((v+.5-cy)/b)**2
+        if (radius<.04).any() or len(set(zip(u<cx,v<cy)))<4:
+            continue
+        diff=delta[v,u]
+        axis=int(np.argmax(abs(diff.sum(axis=0))))
+        signed=float(abs(diff[:,axis].sum()))
+        if signed<2.5 or signed<.90*abs(diff[:,axis]).sum():
+            continue
+        yy,xx=np.mgrid[y0-1:y1+1,x0-1:x1+1]
+        rim=(yy==y0-1)|(yy==y1)|(xx==x0-1)|(xx==x1)
+        yy,xx=yy[rim],xx[rim]
+        if not inside[yy,xx].all() or np.percentile(abs(delta[yy,xx,axis]),85)>.08:
+            continue
+        color=source[int(cy),int(cx),axis]
+        if np.median(abs(source[yy,xx,axis]-color))<.18:
+            continue
+        found.append(dict(box=[x0,y0,x1,y1],worth=LEAST+signed,reason="changed local diameter"))
+    return found
+
+
+def small_regions(view):
+    """Reuse immutable source measurements when many candidate renders share a view."""
+    from regions import index
+    valid=view.mask&~view.ignored
+    key=(hash(view.picture.tobytes()),hash(valid.tobytes()))
+    old=getattr(view,"_small_regions",None)
+    if old and old[0]==key:
+        return old[1]
+    patches=[r for _,r,_ in index(view.picture,valid) if r["kind"] in ("stroke","junction")]
+    if hasattr(view,"__dict__"):
+        view._small_regions=(key,patches)
+    return patches
+
+
+def tiny_changes(view,rgb,inside):
+    """Check uninterrupted ties and the full length of isolated narrow strokes."""
+    from feature_pixels import visible_feature
+    results=[]
+    source=view.picture[...,:3]
+    h,w=inside.shape
+    for patch in small_regions(view):
+        x,y=patch["center"]
+        a,b,c,d=patch["bounds"]
+        if not inside[y,x]:
+            continue
+        if patch["kind"]=="junction":
+            if x<2 or y<2 or x+2>=w or y+2>=h:
+                continue
+            surround=np.asarray(patch["surround"])/255.
+            def strength(image):
+                crop=image[y-1:y+2,x-1:x+2,:3]
+                signal=np.max(abs(crop-surround),axis=2)
+                return float(signal.max(axis=1 if patch["vertical"] else 0).min())
+            expected,observed=strength(source),strength(rgb)
+            if expected>=.12 and observed<min(.12,.86*expected):
+                results.append(dict(box=[a,b,c,d],reason="interrupted junction",worth=LEAST+expected))
+        elif 8<=max(c-a,d-b) and min(c-a,d-b)<=3 and patch["area"]>=.85*max(c-a,d-b):
+            # A single line on an even surface can change length while the
+            # missing or extra pixels at either end form two tiny clusters.
+            if min(a,b,w-c,h-d)<4 or not inside[b-2:d+2,a-2:c+2].all():
+                continue
+            bank=source[b-3:d+3,a-3:c+3]
+            rim=np.concatenate((bank[0],bank[-1],bank[:,0],bank[:,-1]))
+            if np.ptp(rim,axis=0).max()>.10:
+                continue
+            axis=int(d-b>c-a)
+            line=np.array([[(a+c)/2,b],[(a+c)/2,d]] if axis else [[a,(b+d)/2],[c,(b+d)/2]])
+            _,check=visible_feature(source,rgb,line,"lip",2.)
+            change=abs(check.get("actual_px",0)-check.get("expected_px",0))
+            if not check.get("passed",True) and change>=3:
+                results.append(dict(box=[a-2,b-2,c+2,d+2],reason="changed stroke length",worth=LEAST+change))
+    return results
+
+
+def missing_detail(view,model,covered):
+    """Find small missing marks and extras on an otherwise unmarked surface."""
+    rgb=model[...,:3]
+    source=view.picture[...,:3]
+    low,high=local_range(rgb)
+    gap=np.maximum(source-high,low-source).max(axis=2)
+    quiet=(high-low).max(axis=2)<.055
+    valid=view.mask&~view.ignored
+    inside=shrunk(valid,2)&~covered
+    signal=(((gap>.05)&quiet)|(gap>.20))&inside
+    if signal.any():
+        signal&=~supported_ink(source,rgb,valid,signal)
+    # The reciprocal test catches an extra mole or button on a flat surface.
+    low,high=local_range(source)
+    extra=np.maximum(rgb-high,low-rgb).max(axis=2)
+    new=(extra>.18)&shrunk((high-low).max(axis=2)<.055,2)&inside
+    gap=np.where(new,np.maximum(gap,extra),gap)
+    signal|=new
+    small=resized_spots(source,rgb,inside)+tiny_changes(view,rgb,inside)
+    if not signal.any():
+        return small
+    ids=labelled(grown(signal,1))
+    y,x=np.nonzero(signal)
+    labels=ids[y,x]
+    order=np.argsort(labels,kind="stable")
+    bounds=np.r_[0,np.flatnonzero(np.diff(labels[order]))+1,len(y)]
+    for lo,hi in zip(bounds,bounds[1:]):
+        if hi-lo<4:
+            continue
+        keep=order[lo:hi]
+        u,v=x[keep],y[keep]
+        score=float(gap[v,u].sum())
+        if score<.54:
+            continue
+        reason="extra local detail" if new[v,u].mean()>.5 else "missing local detail"
+        if any(overlapping(p["box"],[int(u.min()),int(v.min()),int(u.max()+1),int(v.max()+1)])>0 for p in small if p["reason"]=="changed local diameter"):
+            continue
+        small.append(dict(box=[int(u.min()),int(v.min()),int(u.max()+1),int(v.max()+1)],
+                          worth=LEAST+score,reason=reason))
+    return small
+
+
+def differing(view, model, chin, heat=None):
+    if heat is None:
+        heat=heat_of(view, model)
+    scale = 1000 / tall_px(view) ** 2
     neck = view.to_pixel(0, chin)[1] - view.box[1] if chin is not None else -1
     weigh = lambda row: scale * (FACE if row < neck else 1.0)
     strong = [patch for patch in patches(heat, STRONG, 1, 2, weigh) if patch["worth"] >= LEAST]
     covered = np.any([patch["mask"] for patch in strong], axis=0) if strong else np.zeros(heat.shape, dtype=bool)
     soft = [patch for patch in patches(heat, SOFT, 2, 1, weigh) if patch["worth"] >= LEAST and (patch["mask"] & covered).sum() < 0.35 * patch["mask"].sum()]
-    found, twins = sorted(strong + soft, key=lambda patch: -patch["worth"]), set()
+    for patch in soft:
+        covered|=patch["mask"]
+    # A fragment fully enclosed in an existing frame is already presented to
+    # the reviewer. Keep adjacent or partly overlapping details independent.
+    fine=[piece for piece in missing_detail(view,model,covered)
+          if not any(overlapping(p["box"],piece["box"])==surface_of(piece["box"]) for p in strong+soft)]
+    found, twins = sorted(strong + soft + fine, key=lambda patch: -patch["worth"]), set()
     middle = view.sheet["axis_x"] - view.box[0]
     for number, patch in enumerate(found):
         patch["twin"] = None
@@ -200,14 +405,20 @@ def differing(view, model, chin):
     return [patch for number, patch in enumerate(found) if number not in twins]
 
 
-def touched(patch, model, before):
+def touched(patch, model, before, view, previous=None, current=None):
     if before is None or before.shape != model.shape:
         return False
     x0, y0, x1, y1 = patch["box"]
     room = round(min(0.5 * max(x1 - x0, y1 - y0), 0.05 * len(model)))
     near = slice(max(y0 - room, 0), y1 + room), slice(max(x0 - room, 0), x1 + room)
-    moved = np.linalg.norm(lab(model[near]) - lab(before[near]), axis=2) > TOUCHED
-    return bool(moved.sum() > SHARE * patch["mask"].sum())
+    # A different render counts as a correction only if the residual against the same source got smaller.
+    if previous is None:
+        previous=heat_of(view,before)
+    if current is None:
+        current=heat_of(view,model)
+    old=float(previous[near].mean())
+    new=float(current[near].mean())
+    return new+0.01 < old
 
 
 def coarse(picture):

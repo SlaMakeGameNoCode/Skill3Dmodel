@@ -1,5 +1,7 @@
 # Eyes, mouth, ears
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 For step 7, and for the light mesh of the face in steps 15 to 17. The head they sit on is in [Head and face](head.md), the functions are in [Bald head](../build-parts.md#bald-head). `(04)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `B2` name a panel of the picture above it.
 
 ## An eye is a stack of pieces
@@ -29,7 +31,7 @@ No drawn eye in the videos is an eyeball. It is a row of thin plates behind a ho
 
 ![Socket, root of the lash, iris](../pictures/07-eye-socket.jpg)
 
-1. **Socket.** Take the ring of the eye, draw it inward and enlarge the inner ring, mostly in height, so that the iris does not cut the wall (A1). Draw it in once more and merge it to one point (A2). Seen from outside it is a shallow funnel (04).
+1. **Socket.** Inset the eye ring and enlarge the inner loop so the iris clears the wall. Cap HIGH with a shallow quad patch. The single-point termination in A2 is a LOW example only.
 2. **Root of the lash.** Draw the faces along the upper rim and the outer corner forward (A3). The root stays joined to the skin, so lid and lash close in one move (04).
 3. **Iris.** Build the disc in front of the face (B1), bring it into the socket, turn it outward and down (B2). Keep a straight copy for painting beside it (B3) (04).
 4. **Depth.** Seen from the side, the iris leans down and lies far behind the bridge of the nose (C) (05).
@@ -60,11 +62,11 @@ No drawn eye in the videos is an eyeball. It is a row of thin plates behind a ho
 
 ![Nose tip, lips, inside of the mouth](../pictures/07-mouth.jpg)
 
-- **Nose tip.** A fan of about 7 triangles from one point beside the tip to its outline (A left). Without it the tip is a spike (87). The drawn stroke of the nose is paint or a tiny strip on that fan, not a form (36, 52). The nostril of a man is a small patch of 6 faces (64).
+- **Nose tip.** Keep a small rounded grid of quads on HIGH. The triangle fan in 87 is a LOW option for a rigid tip. Use paint or a thin fitted strip for the stroke.
 - **Lips.** Closed rings around the slit, packed at the two corners and along the slit (A right) (52, 87). Seen from the side both edges of the slit come forward, the middle leads, the corners lie a little lower than the line of the lips. From the front the slit is straight (02, 06).
 - **The dark line of the lips** is a strip of faces of its own inside the rim (B). Closed, both strips press together into one stroke. Open, the strip runs round the whole mouth. Thin in the middle, thick at the corners (29, 36).
 - **Philtrum.** It sinks in, then breaks in an angle where the upper lip begins (80).
-- **Too many rings crumple when the mouth opens.** Thin them out before the first shape key: C goes from five columns to three on half of the lower lip (29). A mouth that opens very wide needs triangles that spread evenly from the lips to the outer ring, so that only the lips move (08).
+- Check a wide opening before committing the first shape key. Thin crowded rows with paired quad transitions on HIGH. Avoid poles at the mouth corner.
 - **Inside.** A pocket, a U-shaped strip of teeth, a tongue (D). No gums, no underside of the tongue, because nobody sees them (36). The edge of the teeth waves slightly and hints at single teeth, it is not a bent ruler (71, 81). Build the pocket while nothing covers it.
 
 ## Ears
@@ -73,10 +75,10 @@ No drawn eye in the videos is an eyeball. It is a row of thin plates behind a ho
 
 | Kind | Mesh | When |
 | --- | --- | --- |
-| Painted folds | One flat fan around one point. Two dark areas, a stroke along their border, thick and thin places, two steps of shade (A right) | Small on screen, often under hair (01, 29, 64, 66, 81) |
+| Painted folds | Use a quad patch and two shaded areas on HIGH. A single fan is a LOW exception for a rigid inner ear. | Small on screen and often under hair (01, 29, 64, 66, 81) |
 | Modeled folds | Edges run along the drawn folds, the hollow is pushed in (A left, B right) | Close shots. The newer models went from the first kind to this one (12, 71, 73) |
 
-**Joining it** (C). The rim has 14 edges: 4 on top, 3 behind, 4 below, 3 in front (C1). Two upright and four level cuts, a thickness (C2), then the middle merged to one point for a light ear (C3). Tilt it back. It meets the head at a hole of three quads in the fourth column behind the border of the face, with one triangle above and one below (C4) (03). In front of the ear runs a narrow, slightly sunken row (01).
+**Joining it** (C). The 14-edge rim has four edges above, three behind, four below and three in front. Build the thickness and fill the center with quads on HIGH. C3 shows a LOW simplification. Tilt the ear back and verify the root joins the head cleanly.
 
 **A pointed ear** starts as a sphere of 8 segments whose end is pulled out and flattened. Cut the line of the hollow into its front, then push it in (12).
 
@@ -86,7 +88,7 @@ No drawn eye in the videos is an eyeball. It is a row of thin plates behind a ho
 
 The open eye hides how many edges a lid needs. Closed, the lid line becomes one long arc. On the left of A it has every edge and is a clean curve. On the right 84 edges are gone and it breaks into straight pieces. The same happens along the nose with 16 edges gone. These doubled rows cost under 100 vertices on the whole face (81).
 
-B shows how they are fed: rows of triangles double the count toward the lid (`x2` in B1), two such rows below the eye (B2), one between lid and brow (B3), dense rings at mouth and nostril (B4). The cheek below stays wide.
+**LOW illustration.** B shows how they are fed: rows of triangles double the count toward the lid (`x2` in B1), two such rows below the eye (B2), one between lid and brow (B3), dense rings at mouth and nostril (B4). The cheek below stays wide.
 
 Close the eye once while the mesh is still easy to change, at step 16 or 17. Lower the upper rim along the curve of the socket, not straight down, until it lies on the lower one, and look at the arc from the front and at 40 degrees.
 

@@ -54,7 +54,7 @@ The two layouts that most often look right in a count and wrong in a picture are
 - **Slit such as a closed eye.** End it with a short blunt edge instead of a single point, and keep two parallel loops outside it.
 - **Subdivided cage.** Subdivision pulls curved forms inward. Compare the evaluated surface with the reference and push cage vertices out along their normals by the measured gap.
 
-The figure is ready to deliver when all of this holds for every part. [`deliver.py`](tools.md#hand-over-the-model) checks points 1 and 3, the others need your eye. While parts are still missing, repair each part once and put the rest on the leftover list.
+Inspect every part. [Delivery](tools.md#hand-over-the-model) checks mesh properties, while the visual review must check loop placement and deformation. A critical failure blocks the affected unit. Track only cosmetic cleanup until the complete HIGH audit.
 
 1. Every face has four sides, no corner is under 20 or over 160 degrees and no quad is longer than 12:1, apart from thin strips you named. The [edge flow audit](tools.md#audit-edge-flow) measures this.
 2. Poles inside the surface have 3 or 5 edges and stay clear of lid lines, lips and folds.

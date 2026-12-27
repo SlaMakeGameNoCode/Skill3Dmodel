@@ -9,31 +9,30 @@ import shlex
 import shutil
 import sys
 import time
-from fnmatch import fnmatchcase
+from contract import create, digest, files, hash_file, initial_plan, load, tools_key, valid_text
+from workflow import Flow, IDENTITY, STRUCTURE, REVIEW, reasons
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 WRITERS = {SCRIPTS}
 BUNDLED = SCRIPTS.parent / "references"
 PICTURES = BUNDLED / "pictures"
-VERSION = 3
+VERSION = 5
 LETTERS, LENGTH, WORK = "CFHJKLMNPRTXY3479", 5, 12000
 AXES = {"front": "x", "back": "x", "side_pos_x": "y", "side_neg_x": "y"}
-ENOUGH = 0.8
-REACH = 0.015
 TASK = "Task"
 LEFTOVERS = "Leftovers"
 SHEETS = "Sheets"
 RUNS = "Runs"
 HEAD = "Bald head"
 OUTLINE = "Outline"
-OWN = TASK, SHEETS, RUNS, HEAD, OUTLINE, LEFTOVERS
+OWN = TASK, SHEETS, RUNS, HEAD, OUTLINE, LEFTOVERS, REVIEW, IDENTITY, STRUCTURE
 LOOK = "Look "
 FRAMED = "framed:"
 REST = "stains, gaps and the rest"
 HOW = "how"
 PROGRESS = "progress.md"
-FINISH = "finish.md"
+FINISH = "finish.json"
 AFTER = {
     14: ("LOW planned, triangles per part", "low-poly-optimization.md"),
     15: ("quad topology built", "game-mesh.md"),
@@ -47,11 +46,6 @@ AFTER = {
     23: ("saved file reopened, exports imported again", "surfacing-and-delivery.md"),
 }
 ALWAYS = 22, 23
-FINISH_TEXT = """# Steps 14 to 23
-
-End a line with `-> ` and the files the step left, such as a picture, a report or a .blend, with paths from this folder. A step the user did not ask for ends with `-> not asked: ` and what they did ask for. Steps 22 and 23 always leave a file, made after those of the steps before them.
-
-"""
 LOOKS = "20", "40", "60", "user"
 ASKED = {"asked": "the request in the user's own words", "output": "what you will hand over", "keep": "what must survive, or `nothing`"}
 PAGES = "hair", "body", "hands-feet", "clothes"
@@ -68,7 +62,7 @@ Open every picture named below. A code of {LENGTH} characters stands somewhere i
 
     - name: attached to, covered by, what lies under it, observed or inferred
 
-Write `- nothing new` under a picture that only repeats items. Under an `outline-` picture name the items whose line is missing or broken and the points you read for them. When an item is built, end its line with `-> ` and the objects that carry it, `-> texture` for one that is painted, or `-> left out: why`.
+Only a repeated close-up may say - nothing new. Under every outline picture describe the silhouette and any broken lines. Link every item to its own paths in plan.json. Record -> exact object names, -> texture or -> left out: user: and the exact request when a feature is built or explicitly omitted.
 {TASK_LINES}"""
 
 
@@ -87,7 +81,14 @@ def seal(picture, code):
 
 def sheets(*numbers, must=False):
     index = PICTURES / "index.json"
+    if must and not index.is_file():
+        raise ValueError(f"Restore the required tutorial index at {index}")
     known = json.loads(index.read_text(encoding="utf-8")) if index.is_file() else {}
+    if must:
+        selected=[name for name,row in known.items() if set(numbers).intersection(row["steps"]) and row.get("must")]
+        missing=[name for name in selected if not (PICTURES/name).is_file()]
+        if not selected or missing:
+            raise ValueError(f"Restore required tutorial images for {numbers} at {PICTURES}: {missing}")
     return {name: own for name, own in known.items() if {*numbers} & {*own["steps"]} and (own.get("must") or not must) and (PICTURES / name).is_file()}
 
 
@@ -117,7 +118,7 @@ def listed(names, most=6, between=", "):
 
 
 def carried(name, objects):
-    return any(fnmatchcase(own, name) for obj in objects for own in (obj, re.sub(r"\.[LR]$", "", obj)))
+    return bool(name) and not any(c in name for c in "*?[]") and any(name in (obj, re.sub(r"\.[LR]$", "", obj)) for obj in objects)
 
 
 def called():
@@ -127,47 +128,58 @@ def called():
     return Path(path).as_posix() if path else ""
 
 
-def contradicts(why, views):
-    return len({view for view in views if re.search(rf"\b{re.escape(view)}\b", why, re.IGNORECASE)}) > 1
-
-
-def refused(why, tried, views):
-    if re.match(r"user:\s*\S+\s+\S+", why, re.IGNORECASE):
+def measured_conflict(why, table, views, item=None, frame=None):
+    """Resolve a contradiction from calibrated board rows. Pixel values never come from prose."""
+    match=re.fullmatch(r"conflict\s+(\S+)\s+(\S+)\s+(.+)",why,re.I)
+    if not match or not valid_text(match[3],5):
         return None
+    ka,kb=match[1],match[2]
+    a,b=table.get(ka,{}),table.get(kb,{})
+    if (ka.split("@")[0]!=kb.split("@")[0] or a.get("view")==b.get("view")
+            or any(r.get("source")!="measured" or r.get("projected") or r.get("view") not in views for r in (a,b))):
+        return None
+    va,vb=views[a["view"]],views[b["view"]]
+    if AXES.get(va["view"])!=AXES.get(vb["view"]) or a["op"]=="slope":
+        return None
+    common=set(a["items"]) & set(b["items"])
+    if not common or (item and item not in common):
+        return None
+    if frame:
+        local=next((r for r in (a,b) if r["view"]==frame["view"]),None)
+        if not local:
+            return None
+        x,y,X,Y=frame["pixels"]
+        pad=local["floor"]
+        if not any(x-pad<=u<=X+pad and y-pad<=v<=Y+pad for u,v in (local["a"],local["b"])):
+            return None
+    margin=sum(max(r["floor"],r["scale"]*r["pct"]/100)*v["unit"] for r,v in ((a,va),(b,vb)))
+    if abs(a["target"]*va["unit"]-b["target"]*vb["unit"])<=margin:
+        return None
+    return {k:{"view":r["view"],"px":r["target"]} for k,r in ((ka,a),(kb,b))}
+
+
+def refused(why, tried, *, identity=False, decisions=(), conflict=None):
+    if why.lower().startswith("user:"):
+        quote=why.partition(":")[2].strip()
+        if quote in decisions and quote:
+            return None
+        return "the user must explicitly accept this frame code or item in a separate reply recorded under Reviews"
+    if identity:
+        return "resolve the head or face difference or cite the user's explicit decision"
     if easy := EASY.search(why):
-        return f"`{easy[0]}` says that it was less work or matters little, and only the user decides that"
-    if len(why.split()) < 3:
-        return "the reason is too short for the user to judge"
-    if tried or contradicts(why, views):
-        return None
-    return "nothing was corrected at this place since the first look, and the reason names no two views that contradict each other"
+        return f"'{easy[0]}' says that it was less work or matters little, and only the user decides that"
+    if not valid_text(why,5):
+        return "give a specific reason for this residual difference"
+    if re.search(r"[-+]?\d+(?:\.\d+)?\s*(?:px|mm|%|pixels?)",why,re.I):
+        return "do not type pixel claims. Cite two board keys with conflict KEY_A KEY_B and a reason"
+    if why.casefold().startswith("conflict "):
+        return None if conflict else "the two board rows do not establish a conflict at this location"
+    return "a smaller difference still needs correction, a measured source conflict or explicit user acceptance"
 
 
 def finish_open(folder):
-    path = Path(folder).resolve() / FINISH
-    if not path.is_file():
-        path.write_text(FINISH_TEXT + "".join(f"- {number}: {what}\n" for number, (what, _) in AFTER.items()), encoding="utf-8")
-    made = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if found := re.match(r"[-*]\s+(\d+)\b(.*)", line):
-            made[int(found[1])] = found[2].replace("→", "->").partition("->")[2].strip()
-    waiting, newest = [], 0.0
-    for number, (what, page) in AFTER.items():
-        said, start = made.get(number, ""), f"Step {number}, {what}"
-        if re.match(r"not asked:\s*\S", said, re.IGNORECASE) and number not in ALWAYS:
-            continue
-        names = [name.strip().strip("`") for name in said.split(",") if name.strip()]
-        lost = [name for name in names if not (path.parent / name).is_file()]
-        if not names or lost:
-            why = f"{path} names files that do not exist: {listed(lost)}" if lost else f"read {BUNDLED / page}, do it, and write behind {number} in {path} the files it left"
-            waiting.append(f"{start}: {why}" + ("" if number in ALWAYS or lost else ", or `not asked: ` and what the user did ask for"))
-            continue
-        times = [(path.parent / name).stat().st_mtime for name in names]
-        if number not in ALWAYS:
-            newest = max(newest, *times)
-        elif min(times) < newest:
-            waiting.append(f"{start}: its files are older than those of the steps before it. Do it again on the final file")
-    return waiting
+    from finish import final_states
+    return [f"Step {n}: {row['reason']}" for n,row in final_states(Path(folder).resolve()).items() if row["applicable"] and row["status"] in ("FAILED","WORKING")]
 
 
 class Steps:
@@ -177,32 +189,42 @@ class Steps:
         if not path.is_file():
             raise ValueError(f"{self.folder} holds no study. Run study_sheet.py on the views first")
         self.study = json.loads(path.read_text(encoding="utf-8"))
-        if self.study.get("version") != VERSION:
+        self.legacy = self.study.get("version") in (3,4)
+        if not self.legacy and self.study.get("version") != VERSION:
             raise ValueError(f"{self.folder} was written by another version of this skill. Run study_sheet.py again with a new --out. Your lines in items.md stay, only the codes are new")
         self.key = hashlib.sha256(path.read_bytes()).digest()
         self.views = (self.folder / self.study["views_file"]).resolve()
         self.items = self.views.parent / "items.md"
         self.log = self.folder / "steps.jsonl"
 
-    def mark(self, entry):
+    def _mark(self, entry):
+        if Path(sys._getframe(1).f_code.co_filename).resolve()!=Path(__file__).resolve():
+            raise ValueError("Journal stamps are internal. Run the check that produced this record")
         return hmac.new(self.key, json.dumps(entry, ensure_ascii=False, sort_keys=True).encode(), "sha256").hexdigest()[:16]
 
     def note(self, **entry):
         if Path(sys._getframe(1).f_code.co_filename).resolve().parent not in WRITERS:
             raise ValueError(f"Only the tools of this skill write into {self.log}. Run the tool of that step")
-        entry = json.loads(json.dumps({"at": time.strftime("%Y-%m-%d %H:%M"), **entry}, ensure_ascii=False))
+        if self.legacy:
+            raise ValueError(f"v{self.study['version']} is readable for review only. Create a new v5 study before continuing")
+        entry = json.loads(json.dumps({"tools": tools_key(), "project_root":str(self.items.parent), "at": time.strftime("%Y-%m-%d %H:%M"), **entry}, ensure_ascii=False))
+        from receipts import seal_record
+        number=len(self.log.read_text(encoding="utf-8").splitlines())+1 if self.log.is_file() else 1
+        seal_record(self.log,entry,number)
         with self.log.open("a", encoding="utf-8") as fp:
-            fp.write(json.dumps({**entry, "mark": self.mark(entry)}, ensure_ascii=False) + "\n")
+            fp.write(json.dumps({**entry, "mark": self._mark(entry)}, ensure_ascii=False) + "\n")
 
     def notes(self, key=None):
+        from receipts import check_records
         found = []
         for count, line in enumerate(self.log.read_text(encoding="utf-8").splitlines() if self.log.is_file() else (), 1):
             entry = json.loads(line)
-            if entry.pop("mark", None) != self.mark(entry):
+            if entry.pop("mark", None) != self._mark(entry):
                 raise ValueError(f"Line {count} of {self.log} was not written by a tool of this skill. Take it out and run the tool of that step")
-            if key is None or key in entry:
-                found.append(entry)
-        return found
+            found.append(entry)
+        check_records(self.log,found,required=not self.legacy)
+        from evidence_paths import local_entry
+        return [local_entry(entry,self.items.parent) for entry in found if key is None or key in entry]
 
     def names(self):
         given = json.loads(self.views.read_text(encoding="utf-8")) if self.views.is_file() else []
@@ -219,6 +241,13 @@ class Steps:
         if self.study.get("sheets") and SHEETS not in known:
             new += f"\n## {SHEETS}\n" + "".join(f"- {name}:\n" for name in self.study["sheets"])
         tail = text[at:] if LEFTOVERS in known else text[at:].rstrip("\n") + f"\n\n## {LEFTOVERS}\n"
+        if self.legacy:
+            raise ValueError(f"Read-only v{self.study['version']} study")
+        if not (self.folder/"plan.json").exists():
+            create(self.folder/"plan.json",initial_plan(self.study["figures"]))
+        for title,keys in ((IDENTITY,["curves","likeness"]),(STRUCTURE,["anatomy"]),(REVIEW,[])):
+            if title not in known:
+                new+=f"\n## {title}\n"+"".join(f"- {k}:\n" for k in keys)
         self.items.write_text(text[:at].rstrip("\n") + "\n" + new + "\n" + tail.lstrip("\n"), encoding="utf-8")
 
     def open_run(self, folder):
@@ -229,10 +258,36 @@ class Steps:
         front, mark, tail = text.partition(f"\n## {LEFTOVERS}")
         self.items.write_text(front.rstrip("\n") + "\n" + "\n".join([f"\n## {RUNS}", *(f"- {name}: {codes}".rstrip() for name, codes in said.items())]) + "\n" + mark + tail, encoding="utf-8")
 
+    def prompt_review(self,folder):
+        self.open_run(folder)
+        text=self.items.read_text(encoding="utf-8")
+        head=f"## {REVIEW}\n"
+        if Path(folder).name not in self.said(REVIEW):
+            self.items.write_text(text.replace(head,head+f"- {Path(folder).name}:\n",1),encoding="utf-8")
+
+    def new_run(self,path):
+        path=Path(path)
+        if path.exists() or path.is_symlink() or ":" in path.name or any(Path(n["run"]).name.casefold()==path.name.casefold() for n in self.notes("run")):
+            raise ValueError(f"Use a fresh, uniquely named --out directory for each attempt: {path}")
+
+    def record_run(self,folder,seals,extra=(),review=True,**record):
+        folder=Path(folder).resolve()
+        self.note(run=str(folder),seals=seals,files=files([*(folder/f for f in seals),*extra]),**record)
+        (self.prompt_review if review else self.open_run)(folder)
+
     def not_opened(self, entry):
         run = Path(entry["run"]).name
         codes = re.findall(f"[{LETTERS}]{{{LENGTH}}}", self.said(RUNS).get(run, "").upper())
-        return [name for name, sealed in entry["seals"].items() if all(seal(f"{run} {name}", code) != sealed for code in codes)]
+        # People usually enter the codes in picture order. Verify the matching
+        # position first. Reordered responses still use the same per-picture verifier.
+        missing=[]
+        for i,(name,sealed) in enumerate(entry["seals"].items()):
+            place=f"{run} {name}"
+            if i<len(codes) and seal(place,codes[i])==sealed:
+                continue
+            if not any(seal(place,code)==sealed for j,code in enumerate(codes) if j!=i):
+                missing.append(name)
+        return missing
 
     def to_open(self, entry):
         return (
@@ -267,7 +322,7 @@ class Steps:
         return own["code"], [key for key in keys if len(said.get(key, "").split()) < (least if key != "user" else 1)]
 
     def seen(self):
-        return {name: own for name, own in read_items(self.items).items() if name not in OWN and not name.startswith(LOOK)}
+        return {name: own for name, own in read_items(self.items).items() if name in self.study["close_ups"] and not name.startswith("outline-")}
 
     def items_of(self, picture):
         own = self.seen().get(picture, {"items": []})["items"]
@@ -276,7 +331,7 @@ class Steps:
     def looks(self):
         return (self.notes("look") or [{"look": {}}])[-1]["look"]
 
-    def open_looks(self, model, areas, file):
+    def open_looks(self, model, areas, file, *, coverage=None):
         text = self.items.read_text(encoding="utf-8")
         shape = rf"\n## {LOOK}(.+)\n((?s:.*?))(?=\n## |\Z)"
         before = {name.strip(): lines.splitlines() for name, lines in re.findall(shape, text)}
@@ -293,18 +348,41 @@ class Steps:
             framed = [f"{FRAMED} {count} here. Write one line for each: `- CODE: what differs there`"] if count else []
             text += "\n".join([f"\n## {LOOK}{name}", *(code or ["code:"]), *framed, *lines, *(f"- {item}:" for item in area["items"] if item not in known)]) + "\n"
         self.items.write_text(text, encoding="utf-8")
-        self.note(look={name: {key: value for key, value in area.items() if key != "kept"} for name, area in areas.items()}, sha256=model, file=file)
+        self.note(coverage=coverage, look={name: {key: value for key, value in area.items() if key != "kept"} for name, area in areas.items()}, sha256=model, file=file, files=files([self.folder / file, *(a["picture"] for a in areas.values())]))
         return dropped
 
+    def decisions(self,sections=None):
+        sections=sections or read_items(self.items)
+        decisions={made.partition(":")[2].strip() for _,made in sections.get(REVIEW,{}).get("items",[])
+                   if made.lower().startswith("user:")}
+        for group in (HEAD,OUTLINE):
+            value=self.said(group).get("user","")
+            if value.casefold().startswith("user:"):
+                decisions.add(value.partition(":")[2].strip())
+        return decisions
+
+    def approved(self,action,target,quote,*,evidence=None):
+        from decisions import confirmed
+        return confirmed(self.study,action,target,quote,self.said(TASK).get("asked",""),self.folder,context=evidence)
+
     def looked(self):
-        sections, views = read_items(self.items), self.names()
+        sections = read_items(self.items)
+        decisions=self.decisions(sections)
+        plan=load(self.folder/"plan.json") if (self.folder/"plan.json").exists() else {}
+        identities={n for n,e in plan.get("items",{}).items() if e.get("group") in ("face","head")}
+        results=None
+        explanations=set()
+        surface_notes=set()
+        context=None
         found = {key: [] for key in ("unread", "bare", "open", "refused", "stays")}
         for name, area in self.looks().items():
             own = sections.get(LOOK + name, {"code": None, "items": []})
             if seal(name, own["code"]) != area["seal"]:
                 found["unread"].append(area["picture"])
                 continue
-            lines = {name_of(text): (text.partition(":")[2].strip(), made) for text, made in own["items"]}
+            lines={name_of(text): (text.partition(":")[2].strip(), made) for text, made in own["items"]}
+            if len(lines)!=len(own["items"]):
+                found["refused"].append((name,"give one answer for each item and frame"))
             codes = {}
             for number, frame in enumerate(area["frames"], 1):
                 code = next((key for key in lines if is_code(key) and seal(f"{name} {number}", key) == frame["seal"]), None)
@@ -321,11 +399,53 @@ class Steps:
                 elif not said:
                     found["bare"].append(label)
                 elif why:
-                    no = refused(why[1], tried, views)
-                    found["refused" if no else "stays"].append((label, no) if no else {"name": item, "picture": name, "said": said, "why": why[1], "code": item if item in codes else None})
+                    frame=codes.get(item)
+                    identity=item in identities or bool(frame and frame.get("identity"))
+                    conflict=None
+                    if why[1].casefold().startswith("conflict "):
+                        if context is None:
+                            last=Flow(self).latest
+                            context=(load(last["board"]["board"]),load(Path(last["curves"]["run"])/"curves.json")["views"])
+                        conflict=measured_conflict(why[1],*context,None if frame else item,frame)
+                    quote=why[1].partition(":")[2].strip()
+                    approved=quote in decisions and self.approved("accept",item,quote,evidence=[name,area["seal"],frame])
+                    no=refused(why[1],tried,identity=identity,decisions={quote} if approved else (),conflict=conflict)
+                    if no and why[1].casefold().startswith("user:"):
+                        from decisions import example
+                        no+=f". Example of a separate reply: {example('accept',item)}"
+                    if frame and frame.get("twin") and conflict:
+                        no="paired differences require independent evidence for both sides or an explicit user decision"
+                    if not valid_text(said,4):
+                        no="describe the observed difference in this frame"
+                    if not why[1].casefold().startswith("user:"):
+                        token=" ".join(why[1].casefold().split())
+                        if token in explanations:
+                            no="repeated explanation. Describe this particular residual difference"
+                        explanations.add(token)
+                    if no:
+                        found["refused"].append((label,no))
+                    else:
+                        found["stays"].append({"name":item,"picture":name,"said":said,"why":why[1],
+                                               "code":item if frame else None,"measurements":conflict})
+                elif item==REST:
+                    note=" ".join(said.casefold().split())
+                    if not note.startswith("clear ") or not valid_text(note[6:],4) or note in surface_notes:
+                        found["refused"].append((label,"inspect the local surface and turns. Use clear followed by a distinct observation, or describe the outstanding difference"))
+                    surface_notes.add(note)
                 elif area.get("wire") and re.match(r"good\b", said, re.IGNORECASE):
                     if len(said.split()) < 5:
                         found["refused"].append((label, "say in words what the loops do there"))
+                elif said.lower().startswith("hidden "):
+                    if area.get("wire") or item in codes or not self.valid_hidden(item,said):
+                        found["refused"].append((label,"reserve hidden for a fully occluded item and describe its base fit"))
+                elif said.lower().rstrip(".") == "same" and item in identities:
+                    found["refused"].append((label, "link the actual identity measurement as checked <key> and describe the likeness"))
+                elif said.lower().startswith("checked "):
+                    measure = said.split()[1] if len(said.split())>1 else ""
+                    if results is None:
+                        results=self.color_results()
+                    if item in codes or area.get("wire") or not self.valid_measure(item,measure,said,plan,results):
+                        found["refused"].append((label,"cite a passing measurement for this item and the observed shape"))
                 elif said.lower().rstrip(".") == "same" and (item in codes or area.get("wire")):
                     found["refused"].append((label, "the tool measured a difference in this frame, so say what it is" if item in codes else "say in words what the loops do there"))
                 elif said.lower().rstrip(".") != "same":
@@ -353,28 +473,61 @@ class Steps:
             f"into {self.items} under {SHEETS}, one line each, as in `- {names[0]}: CODE`: {listed(names, 40)}. {BUNDLED / 'pictures.md'} names the page that explains each"
         ] if names else []
 
+    def valid_hidden(self,item,said):
+        entry=load(self.folder/"plan.json").get("items",{}).get(item,{})
+        return (entry.get("mode")=="hidden" and bool(entry.get("views"))
+                and all(isinstance(v,dict) and valid_text(v.get("hidden")) for v in entry["views"].values())
+                and valid_text(said,6))
+
+    def color_results(self):
+        return next((r.get("results",{}) for r in reversed(self.notes("stage")) if r["stage"]=="colors"),{})
+
+    def valid_measure(self,item,key,said,plan=None,results=None):
+        if not valid_text(said,5):
+            return False
+        if plan is None:
+            plan=load(self.folder/"plan.json")
+        entry=plan.get("items",{}).get(item,{})
+        which=entry.get("part")
+        if plan.get("profile")=="human":
+            from metrology import FEATURE_MEASURES
+            allowed=FEATURE_MEASURES.get(entry.get("feature"))
+            if allowed and key[len(which or "")+1:].split("@")[0] not in allowed|{"trace"}:
+                return False
+        if results is None:
+            results=self.color_results()
+        result=results.get(key)
+        if entry.get("mode") in ("mesh","paint"):
+            visible={v:set(lines) for v,lines in entry.get("views",{}).items() if isinstance(lines,list)}
+            checked={}
+            for r in results.values():
+                if r.get("source")=="traced" and item in r.get("items",[]):
+                    if not r["passed"] or r.get("awaiting_assembly"):
+                        return False
+                    checked[r["view"]]=set(r["paths"])
+            if not visible or checked!=visible:
+                return False
+        return bool(which and key.split("@",1)[0].rpartition(".")[0]==which and result
+                    and result["passed"] and item in result.get("items",[]))
+
+    def row_evidence(self, records=None, toolkey=None):
+        """A new complete sampling can replace an older run without editing its history."""
+        current=toolkey or tools_key()
+        rows=[r for r in (self.notes("rows") if records is None else records) if "rows" in r and r.get("tools")==current]
+        for name,fig in self.study["figures"].items():
+            lo,hi=fig["px"][1::2]
+            sampled,used=set(),[]
+            for r in reversed(rows):
+                if r["view"]!=name:
+                    continue
+                points={y for y in r.get("sampled",[]) if type(y) is int and lo<=y<hi}
+                if points-sampled:
+                    used.append(r)
+                    sampled.update(points)
+            yield name,len(sampled)/max(1,hi-lo),used
+
     def rows_read(self):
-        share = {}
-        for name, figure in self.study["figures"].items():
-            low, high = figure["px"][1], figure["px"][3]
-            reach = max(1, round(REACH * (high - low)))
-            stops = [stop for entry in self.notes("rows") if entry["view"] == name for stop in entry["rows"]]
-            seen = {y + d for first, last, step in stops for y in range(first, last + 1, step) for d in range(-reach, reach + 1)}
-            share[name] = len(seen.intersection(range(low, high))) / (high - low)
-        return share
-
-    def curves_traced(self):
-        found = {name: set() for name in self.study["figures"]}
-        for entry in self.notes("curves"):
-            for name, curves in entry["curves"].items() if not self.not_opened(entry) else ():
-                found[name].update(curves)
-        return {name: len(curves) for name, curves in found.items()}
-
-    def by_direction(self, values):
-        groups = {}
-        for name, figure in self.study["figures"].items():
-            groups.setdefault(AXES[figure["view"]], []).append(name)
-        return [max(names, key=lambda name: (values[name], not self.study["figures"][name]["check_only"])) for names in groups.values()]
+        return {v:share for v,share,_ in self.row_evidence()}
 
     def command(self, script, *options, scene=()):
         noted = [entry["blender"] for entry in self.notes("blender") if Path(entry["blender"]).is_file()]
@@ -394,98 +547,42 @@ class Steps:
     def next_step(self):
         return self.open_step() or f"Every step is closed. Write the handoff, with what stays different and what was not asked for. The user asked: {self.said(TASK).get('asked')}"
 
-    def open_step(self):
-        reasons = self.before_build()
-        if reasons:
-            return f"Next: {reasons[0]}"
-        reasons = self.before_hair()
-        if reasons:
-            how = f"{BUNDLED / 'parts/head.md'} and {BUNDLED / 'parts/eyes-mouth-ears.md'}"
-            return f"Next: {reasons[0]}\nOpen again while you type the face: {listed(self.pictures('head', 'face', 'other'), 12)}\nHow it is done, with pictures: {how}"
-        reasons = self.before_parts()
-        if reasons:
-            return f"Next: {reasons[0]}"
-        waiting, where = [], []
-        for picture, own in self.seen().items():
-            names = [text.partition(":")[0] for text, made in own["items"] if not made and not repeats(text)]
-            waiting += names
-            where += [str(self.folder / picture)] if names and picture in self.study["close_ups"] else []
-        if waiting:
-            how = listed([str(BUNDLED / f"parts/{page}.md") for page in PAGES])
-            return f"Next, steps 8 to 10: {len(waiting)} items in {self.items} name no object yet, first {listed(waiting)}.\nOpen again before you type their numbers: {listed(where, 4)}\nHow each part is done, with pictures: {how}"
-        reasons = self.left_out_badly() + self.unlaid() + self.outline_open()
-        if reasons:
-            return f"Next: {reasons[0]}"
-        left = [text for text, made in read_items(self.items).get(LEFTOVERS, {"items": []})["items"] if not made]
-        if left:
-            return f"Next, step 11: settle the leftovers in {self.items}, first {listed(left)}"
-        if not self.notes("look"):
-            run = self.on_model("part_check", "--out", self.folder.parent / "parts-01", model="COLORED.blend")
-            return f"Next, steps 12 and 13: project the colors, set every part of the colored build beside the sheet with part_check.py, then run deliver.py. Run: {run}"
-        if self.passed():
-            waiting = finish_open(self.items.parent)
-            return f"Next: {waiting[0]}" if waiting else None
-        reasons = self.before_handover()
-        return f"Next: {reasons[0]}" if reasons else "Next, step 13: run deliver.py on the build you looked at. After any change to it run part_check.py on the new one first"
+    def statuses(self):
+        if self.legacy:
+            raise ValueError(f"Read-only v{self.study['version']} history. See workflow.md before building or claiming v5 completion")
+        return Flow(self).statuses()
 
-    def before_build(self):
-        reasons = []
-        _, missing = self.answers(TASK, ASKED, 1)
-        if missing:
-            reasons.append(f"Step 1, task: under {TASK} in {self.items} write " + ", ".join(f"behind `{key}:` {ASKED[key]}" for key in missing))
-        bare, unread = self.unlisted()
-        if bare:
-            reasons.append(
-                f"Steps 3 and 5, items: {len(bare)} of {len(self.study['close_ups'])} pictures have no entry in {self.items}. "
-                f"Open each one in {self.folder}, copy the code that stands somewhere in it and write one line per item: {listed(bare, 40)}"
-            )
-        if unread:
-            reasons.append(f"Steps 3 and 5, items: the code in {self.items} is not the one in these pictures. Open them in {self.folder} and copy it: {listed(unread, 40)}")
-        if not bare and all(repeats(text) for own in self.seen().values() for text, _ in own["items"]):
-            reasons.append(f"Step 3, items: {self.items} names no item at all")
-        share = self.rows_read()
-        for name in self.by_direction(share):
-            if share[name] < ENOUGH:
-                top, ground = self.study["figures"][name]["px"][1::2]
-                run = self.command("measure_sheet", "--view", name, "--rows", f"{top}:{ground}:5", "--split", 0.12, "--out", self.folder.parent / f"rows-{name}")
-                reasons.append(f"Step 4, rows: {name} is read over {share[name]:.0%} of its height, {ENOUGH:.0%} is needed before its numbers are typed. Run: {run}")
-        count = self.curves_traced()
-        untraced = [name for name in self.by_direction(count) if not count[name]]
-        last = (self.notes("curves") or [None])[-1]
-        if untraced and last and all(last["curves"].get(name) for name in untraced):
-            reasons.append(f"Step 6, curves of the face: {self.to_open(last)}. A curve that leaves the line under it is typed again")
-        elif untraced:
-            curves = self.folder.parent / "face.json"
-            run = self.command("trace_sheet", "--curves", curves, "--out", self.folder.parent / "face-01")
-            reasons.append(
-                f'Step 6, curves of the face: none is traced in {" and ".join(untraced)}. '
-                f'Type them into {curves} as "Draw the curves of the face" in {BUNDLED / "outline.md"} shows. Run: {run}'
-            )
-        return reasons + self.before_sheets("Step 7", 7)
+    def open_step(self):
+        if self.legacy:
+            return f"Next: legacy v{self.study['version']} study is readable, but unverified. Create a v5 study in a fresh folder (workflow.md)"
+        _,next_step=self.statuses()
+        return f"Next: {next_step}" if next_step else None
+
+    def before_build(self,rough=False):
+        if self.legacy:
+            return [self.open_step()]
+        stop="4.2" if rough else "7.0"
+        problems=reasons(self,stop)
+        return problems or ([] if rough else self.before_sheets("Step 7",7))
 
     def no_human_head(self):
-        why = self.said(HEAD).get("none", "")
-        return why if len(why.split()) > 3 else None
+        plan=load(self.folder/"plan.json")
+        return plan.get("nonhuman_evidence") if plan.get("profile")=="nonhuman" else None
 
     def before_hair(self):
-        if self.no_human_head():
-            return []
-        checks = self.notes("head")
-        if not checks:
-            return [f"Step 7, bald head: it has not stood beside the human head yet. Run on the file with the bald head: {self.on_model('head_check', '--out', self.folder.parent / 'head-01')}"]
-        last = checks[-1]
-        code, bare = self.answers(HEAD, LOOKS)
-        if seal("head", code) != last["seal"]:
-            return [f"Step 7, bald head: open {last['picture']} and copy the code that stands in it into {self.items} under {HEAD}"]
-        if bare:
-            return [
-                f"Step 7, bald head: under {HEAD} in {self.items} say in words what differs from the human head at 20, 40 and 60 degrees, "
-                f"and behind user what the user said to {last['picture']}, or `shown, no answer yet`. Still empty: {listed(bare)}"
-            ]
-        return []
+        return reasons(self,"7")
 
     def before_parts(self):
-        return self.before_hair() or self.before_sheets("Steps 8 to 10", 8, 9, 10)
+        return self.before_hair()
+
+    def look_key(self):
+        plan=load(self.folder/"plan.json") if (self.folder/"plan.json").is_file() else {}
+        from contract import border_inputs,join_inputs
+        # The file stamps cover the pictures themselves. Only their location can change.
+        looks={k:{i:v for i,v in area.items() if i!="picture"} for k,area in self.looks().items()}
+        return digest([looks,self.looked(),self.ended("left out"),self.ended("texture"),
+                       {k:plan.get(k) for k in ("topology","rules","direct_low_request","absent","absence_views")},border_inputs(plan),join_inputs(plan),
+                       {n:d for n,d in read_items(self.items).items() if n.startswith(LOOK) or n==LEFTOVERS}])
 
     def before_handover(self, model=None):
         last = (self.notes("look") or [None])[-1]
@@ -499,10 +596,10 @@ class Steps:
         if found["unread"]:
             reasons.append(
                 f"Step 13, look: open these pictures. In {self.items}, under the heading `## {LOOK}<picture>`, copy the code that stands somewhere in each, "
-                f"write a line for every pink frame with the code beside it, and behind each item `same` or what differs: {listed(found['unread'], 60)}"
+                f"describe every pink frame and use checked <key> for facial identity. Inspect: {listed(found['unread'], 60)}"
             )
         if found["bare"]:
-            reasons.append(f"Step 13, look: these have no line in {self.items} yet. Write what differs, or `same` for an item without a difference: {listed(found['bare'], 60)}")
+            reasons.append(f"Step 13, look: these have no line in {self.items} yet. Use checked <key> for identity. Describe differences and actual wire flow: {listed(found['bare'], 60)}")
         if found["refused"]:
             why = {}
             for label, no in found["refused"]:
@@ -510,54 +607,29 @@ class Steps:
             reasons.append("Step 13, look: these lines do not count. " + ". ".join(f"{no[0].upper()}{no[1:]}: {listed(labels, 60)}" for no, labels in why.items()))
         if found["open"]:
             reasons.append(
-                f"Step 13, look: {len(found['open'])} differences are open in {self.items}. Correct all of them in one build and run part_check.py on it. "
+                f"Step 13, look: {len(found['open'])} differences are open in {self.items}. Correct the affected units and rerun part_check.py. "
                 "What still differs after that may end with `-> stays: ` and the reason the user will read. Without a correction a difference stays only "
-                f"when two views of the sheet contradict each other, named in the reason, or when the user said so, as in `-> stays: user: their words`. Open: {listed(found['open'], 12, '; ')}"
+                f"for a local measured conflict (conflict KEY_A KEY_B and a reason) or a quoted user decision. Head and face frames require a fix or the user's words. Open: {listed(found['open'], 12, '; ')}"
             )
         return reasons
 
     def unlaid(self):
-        if self.in_perspective():
-            return []
-        runs = self.notes("overlay")
-        laid = {name for entry in runs if not self.not_opened(entry) for name in entry["overlay"]}
-        made = [made for own in self.seen().values() for text, made in own["items"] if not repeats(text) and not re.match(r"texture\b|left out:", made, re.IGNORECASE)]
-        names = sorted({name.strip() for one in made for name in one.split(",") if name.strip() and not carried(name.strip(), laid)})
-        if not names:
-            return []
-        if runs and all(carried(name, runs[-1]["overlay"]) for name in names):
-            return [f"Steps 7 to 10, overlay: {self.to_open(runs[-1])}. The turned sides show what no view of the sheet does"]
-        never = [name for name in names if not carried(name, {name for entry in runs for name in entry["overlay"]})]
-        what = f"these parts never lay under the lines of the picture: {listed(never, 40)}" if never else f"these parts lay under the lines only in pictures that nobody opened: {listed(names, 40)}"
-        run = self.on_model("overlay", "--out", self.folder.parent / "look-01", model="FIGURE.blend")
-        return [
-            f"Steps 7 to 10, overlay: {what}. "
-            f"One run covers every part in the file. Open its pictures, the turned sides too, and correct the numbers you typed. Run: {run}"
-        ]
+        return reasons(self,"10")
 
     def outline_open(self):
-        if self.in_perspective():
-            return []
-        checks = self.notes("outline")
-        if not checks:
-            run = self.on_model("outline_check", "--out", self.folder.parent / "outline-01", model="FIGURE.blend")
-            return [f"Step 11, outline: the whole figure has not been measured against the sheet yet. Run on the build that holds every part: {run}"]
-        last = checks[-1]
-        code, bare = self.answers(OUTLINE, [*last["outline"], "user"])
-        if seal("outline", code) != last["seal"]:
-            return [f"Step 11, outline: open {last['picture']} and copy the code that stands in it into {self.items} under {OUTLINE}"]
-        if bare:
-            return [
-                f"Step 11, outline: under {OUTLINE} in {self.items} say in words for every view where the two lines part and which numbers you changed for it, "
-                f"and behind user what the user said to {last['picture']}, or `shown, no answer yet`. Still empty: {listed(bare)}"
-            ]
-        return []
+        return reasons(self,"11")
 
-    def outline_tried(self):
-        return len({entry["sha256"] for entry in self.notes("outline")}) > 1
+    def outline_tried(self,view,current):
+        rows=self.notes("outline")
+        if not rows:
+            return False
+        last=rows[-1]
+        return any(r.get("key")==last.get("key") and r.get("cameras")==last.get("cameras")
+                   and r["geometry"]!=last["geometry"] and view in r["outline"] and current>r["outline"][view]+.0001
+                   for r in rows[:-1])
 
     def left_out_badly(self):
-        weak = [f"{name}, because {no}" for name, why in self.ended("left out").items() if (no := refused(why, True, ()))]
+        weak = [f"{name}, because {no}" for name, why in self.ended("left out").items() if (no := None if why.lower().startswith("user:") and valid_text(why) else "quote the explicit user omission")]
         return [f"Steps 7 to 10, parts: build these items, paint them (`-> texture`) or ask the user and end the line with `-> left out: user: ` and their words. The reasons in {self.items} do not count: {listed(weak, 40, '; ')}"] if weak else []
 
     def parts_open(self, objects):
@@ -576,15 +648,12 @@ class Steps:
             reasons.append(f"Steps 7 to 10, parts: these objects are named in {self.items} and absent from the model: {listed(astray, 40)}")
         return reasons
 
-    def before_look(self, objects):
-        reasons = self.before_build() + self.before_parts() + self.parts_open(objects) + self.unlaid() + self.outline_open()
-        left = [text for text, made in read_items(self.items).get(LEFTOVERS, {"items": []})["items"] if not made]
-        if left:
-            reasons.append(f"Step 11, leftovers: settle these and end their lines in {self.items} with `-> what you did`: {listed(left, 40)}")
-        return reasons
+    def before_look(self,objects):
+        return reasons(self,"12") or self.parts_open(objects)
 
     def unanswered(self):
-        return [name for name in (HEAD, OUTLINE) if "no answer yet" in self.said(name).get("user", "").lower()]
+        open_items=[name for name in (HEAD, OUTLINE) if "no answer yet" in self.said(name).get("user", "").lower()]
+        return open_items+[name_of(t) for t,m in read_items(self.items).get(REVIEW,{}).get("items",[]) if "no answer yet" in m.lower()]
 
     def passed(self):
         given, look = self.notes("delivered"), self.notes("look")
@@ -597,66 +666,23 @@ class Steps:
         found = [item for own in self.seen().values() for item in own["items"]]
         return {text.partition(":")[0]: made.partition(":")[2].strip() for text, made in found if made.lower().startswith(start)}
 
-    def look_so_far(self):
-        if not self.notes("look"):
-            return "not yet"
-        found, looks = self.looked(), self.looks()
-        frames = sum(len(area["frames"]) for area in looks.values())
-        return (
-            f"{len(looks) - len(found['unread'])} of {len(looks)} pictures read, {frames} areas framed, {len(found['bare'])} lines empty, "
-            f"{len(found['open']) + len(found['refused'])} differences open, {len(found['stays'])} stay with a reason"
-        )
-
-    def outline_so_far(self):
-        checks = self.notes("outline")
-        if not checks:
-            return "not measured" if self.outline_open() else "drawn in perspective"
-        shares = ", ".join(f"{name} {share:.0%}" for name, share in checks[-1]["outline"].items())
-        return shares + (", answers missing in items.md" if self.outline_open() else "")
-
-    def head_so_far(self):
-        if self.no_human_head():
-            return f"no human face: {self.no_human_head()}"
-        return "not checked" if not self.notes("head") else "answers missing in items.md" if self.before_hair() else "checked beside the human head"
-
     def summary(self):
-        sections = read_items(self.items)
-        bare, unread = self.unlisted()
-        items = [item for own in self.seen().values() for item in own["items"] if not repeats(item[0])]
-        left = [made for _, made in sections.get(LEFTOVERS, {"items": []})["items"]]
-        total, wanted = len(self.study["close_ups"]), len(self.study.get("sheets", {}))
-        newest = (self.notes("curves") or [None])[-1]
-        unseen = f", pictures of {Path(newest['run']).name} not opened" if newest and self.not_opened(newest) else ""
-        lines = [
-            f"Step 1   task       {'missing in items.md' if self.answers(TASK, ASKED, 1)[1] else self.said(TASK)['asked']}",
-            f"Step 3   items      {total - len(bare) - len(unread)} of {total} pictures listed, {len(items)} items",
-            f"Step 4   rows       {', '.join(f'{name} {share:.0%}' for name, share in self.rows_read().items())}",
-            f"Step 6   curves     {', '.join(f'{name} {count}' for name, count in self.curves_traced().items())}{unseen}",
-            f"Step 7   sheets     {wanted - len(self.unopened(7, 8, 9, 10))} of {wanted} opened",
-            f"Step 7   bald head  {self.head_so_far()}",
-            f"Step 8   parts      {sum(bool(made) for _, made in items)} of {len(items)} items built",
-            f"Step 8   overlay    {'parts missing or pictures not opened' if self.unlaid() else 'every built part was laid under the picture' if self.notes('overlay') else 'not yet'}",
-            f"Step 11  outline    {self.outline_so_far()}",
-            f"Step 11  leftovers  {sum(not made for made in left)} open of {len(left)}",
-            f"Step 13  look       {self.look_so_far()}",
-        ]
-        given = self.notes("delivered")
-        if not given:
-            return [*lines, "Step 13  delivery   not yet"]
-        path = Path(given[-1]["delivered"])
-        state = "is gone" if not path.is_file() else "is the file that passed" if fingerprint(path) == given[-1]["sha256"] else "changed after it passed"
-        lines.append(f"Step 13  delivery   {path} {state}")
-        if self.passed():
-            lines.append(f"Step 14+ finish     {len(AFTER) - len(finish_open(self.items.parent))} of {len(AFTER)} closed in {self.items.parent / FINISH}")
-        return lines
+        states,_=self.statuses()
+        return [f"Step {n:2}  {r['status'] if r['applicable'] else 'OUT OF SCOPE':<12} {r['label']}  {r['reason']}" for n,r in states.items()]
 
     def told(self, entry):
+        if "begin" in entry:
+            return "Part", f"Started {entry['begin']}"
         if "study" in entry:
             return "3", f"Sheet studied, {entry['study']} pictures to open"
         if "rows" in entry:
             return "4", f"Rows of {entry['view']} read: " + ", ".join(f"{first} to {last} px, every {step}" for first, last, step in entry["rows"])
         if "curves" in entry:
-            return "6", "Curves of the face traced: " + ", ".join(f"{name} {len(curves)}" for name, curves in entry["curves"].items())
+            return "5", "Contour groups traced: " + ", ".join(f"{name} {len(curves)}" for name, curves in entry["curves"].items())
+        if "board" in entry:
+            return "4.2", f"Measurement board {entry['board']}"
+        if "stage" in entry:
+            return entry["stage"], " | ".join(entry.get("errors",[])) or f"Fit checked in {entry['run']}"
         if "head" in entry:
             return "7", f"Bald head measured, {entry['picture']}" + (f". Accepted because {entry['explained']}" if entry.get("explained") else "")
         if "overlay" in entry:
@@ -668,6 +694,8 @@ class Steps:
         return "13", f"Handed over: {entry['delivered']}"
 
     def write_progress(self):
+        if self.legacy:
+            return
         rows = [f"| {entry['at']} | {' | '.join(self.told(entry))} |" for entry in self.notes()]
         state = "\n".join(f"    {line}" for line in self.summary())
         text = f"# Progress\n\nThe tools write this file. It shows what was run and when, and where the character stands.\n\n{state}\n\n| Time | Step | What happened |\n| --- | --- | --- |\n" + "\n".join(rows) + "\n"
@@ -675,51 +703,110 @@ class Steps:
 
     def closing(self):
         self.write_progress()
-        return f"{self.next_step()}\n{self.where()}"
+        return f"{self.next_step()}\nActive character {self.where()}"
 
     def where(self):
         return f"Study: {self.folder.as_posix()}"
 
 
-def fingerprint(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+fingerprint = hash_file
 
 
 def numbered(reasons):
     return "\n".join(f"{number}. {reason}" for number, reason in enumerate(reasons, 1))
 
 
-def require(folder):
+def require(folder,rough=False):
     folder = Path(folder).resolve()
-    if BUNDLED in folder.parents:
-        return None
-    steps = Steps(folder)
-    reasons = steps.before_build()
-    if reasons:
-        raise ValueError(f"Not yet. The picture has to be read before anything is built from it.\n{numbered(reasons)}")
+    steps=Steps(folder)
+    problems=steps.before_build(rough)
+    if problems:
+        raise ValueError(f"Not yet. Check the source and blockout before detail.\n{numbered(problems)}")
     return steps
 
 
+def prepare(steps):
+    from metrology import templates
+    flow=Flow(steps)
+    plan=flow.plan
+    names=flow.listed_items()
+    draft=steps.folder/"inventory-template.json"
+    if not plan.get("items") and names and not draft.exists():
+        example={"part":"","group":"","feature":"","mode":"mesh","views":{v:[] for v in steps.study["figures"]}}
+        create(draft,{name:example for name in names})
+        print(f"Complete the map from {draft} and copy into plan.json / items")
+    if plan.get("parts"):
+        flow.inventory()
+        for filename,data in zip(("measurements.json","observations.json"),templates(plan)):
+            dest=steps.folder/filename
+            if not dest.exists():
+                create(dest,data)
+                print(f"Created {dest}")
+
+
 def main():
-    p = argparse.ArgumentParser(description="Show which steps of a character are done and what comes next. Runs with plain Python 3.")
-    p.add_argument("study", type=Path, help="Directory written by study_sheet.py. With --finish the folder of the project")
-    p.add_argument("--finish", action="store_true", help="An existing model without a study: keep steps 14 to 23 in finish.md of this folder")
-    args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else None)
-    for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(encoding="utf-8", errors="replace")
+    p=argparse.ArgumentParser(description="Inspect a character study or enforce its final gate")
+    p.add_argument("study",type=Path)
+    p.add_argument("--finish",action="store_true",help="Existing asset only. Use a separate project directory")
+    p.add_argument("--begin",help="Activate one named part after its prerequisites pass")
+    p.add_argument("--templates",action="store_true",help="Prepare missing input forms without overwriting answers")
+    p.add_argument("--check",action="store_true",help="Exit nonzero unless all applicable steps passed")
+    p.add_argument("--json",action="store_true",help="Machine-readable status with no side effects")
+    args=p.parse_args(sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else None)
+    for stream in (sys.stdout,sys.stderr):
+        if hasattr(stream,"reconfigure"):
+            stream.reconfigure(encoding="utf-8",errors="replace")
     if args.finish:
-        if not args.study.is_dir():
-            p.error(f"{args.study} is no folder")
-        waiting = finish_open(args.study)
-        print(f"{len(AFTER) - len(waiting)} of {len(AFTER)} steps closed\n" + (f"Next: {waiting[0]}" if waiting else "Every step is closed. Write the handoff") + f"\nFinish: {args.study.resolve().as_posix()}")
-        return
-    steps = Steps(args.study)
-    print("\n".join(steps.summary()))
-    reasons = steps.before_build()
-    print(f"Before the first part is built:\n{numbered(reasons)}" if reasons else steps.next_step())
-    steps.write_progress()
-    print(steps.where())
+        from finish import final_states,init_finish
+        root=args.study.resolve()
+        if not root.is_dir():
+            p.error("Choose an existing project folder")
+        if not args.json and not args.check:
+            init_finish(root)
+        states=final_states(root)
+        first=next((r for r in states.values() if r["applicable"] and r["status"]!="PASSED"),None)
+        pending=f"Step {first['step']}: {first['reason']}" if first else None
+        place=f"Finish: {root.as_posix()}"
+    else:
+        steps=Steps(args.study)
+        if steps.legacy:
+            print(json.dumps({"version":steps.study["version"],"runs":len(steps.notes()),"verified":False,"next":steps.open_step()}) if args.json else
+                  f"{steps.where()}\nRead-only v{steps.study['version']} history, {len(steps.notes())} runs. No v5 pass.\n{steps.open_step()}")
+            return int(args.check)
+        if args.templates:
+            prepare(steps)
+        if args.begin:
+            Flow(steps).begin(args.begin)
+        states,pending=steps.statuses()
+        place=steps.where()
+        if not args.json and not args.check:
+            steps.write_progress()
+    warnings=list(dict.fromkeys(w for row in states.values() for w in row.get("warnings",[])))
+    if args.json:
+        report={"steps":states,"ready":not pending,"next":pending,"warnings":warnings,
+                "scope":"finish_only" if args.finish else "full_character",
+                "full_character_verified":not pending and not args.finish}
+        if args.finish:
+            report.update(unverified_steps=list(range(1,14)),notice="Existing source only. Steps 1–13 have not been checked here")
+        print(json.dumps(report,ensure_ascii=False))
+    else:
+        for n,r in states.items():
+            print(f"{n:2} {r['status'] if r['applicable'] else 'OUT OF SCOPE':<12} {r['label']} {r['reason']}")
+        for warning in warnings:
+            print("Warning: "+warning)
+        if args.finish:
+            print("FINISH ONLY. Existing supplied model. Steps 1–13 unverified. No approval of a new character.")
+        print("Next: "+pending if pending else ("Requested finishing checks passed" if args.finish else
+              "COMPLETE. Include the evidence, remaining differences and scope in the handoff"))
+        print(place)
+    return int(bool(pending) and args.check)
 
 
-if __name__ == "__main__":
-    main()
+if __name__=="__main__":
+    try:
+        code=main()
+    except (ValueError,OSError,KeyError,TypeError,IndexError) as e:
+        print(f"NOT READY: {e}",file=sys.stderr)
+        code=2
+    if code:
+        raise SystemExit(code)

@@ -1,5 +1,7 @@
 # Hair
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 For step 8, and for the hair of a light mesh in steps 15 and 16. The functions are in [Hair](../build-parts.md#hair). `(11)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `B2` name a panel of the picture above it.
 
 ## Masses first
@@ -66,7 +68,7 @@ Most hair in current games is one closed mesh, which is easier to rig, to unwrap
 | Parting | An edge on the drawn line of the parting, also when it is a zigzag (54) |
 | Tie of a ponytail | Rows of the cap run into the point of the tie. The tail is a piece of its own that plugs in there, because the two never move apart (C) (54) |
 | Fringe | Flat locks cannot carry an outline shell. Paint their outline (54) |
-| Skull under the hair | Deleted last, or closed with a fan. You need the skull until every lock lies (41, 63, 64, 79) |
+| Skull under the hair | Keep the whole quad skull for HIGH. Remove hidden skin only on an authorized LOW copy after testing every angle and motion. |
 | Clusters of beads or ends | Separate closed pieces pushed into each other. They move as one (76) |
 
 Seen on finished hair: 10,119 vertices for a long style (11), 12,595 for fringe and side locks, 1,015 for a cap and 11,052 for a ponytail of one heavy model (64), 45 for one lock of a fringe (82).

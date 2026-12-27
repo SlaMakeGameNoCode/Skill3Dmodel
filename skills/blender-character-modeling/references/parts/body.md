@@ -1,5 +1,7 @@
 # Body, arms and legs
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 The form of a drawn body and the order it is built in, for step 9. How the rows run at each joint is in [The mesh of a game character](../game-mesh.md#joints), hands and feet have [their own page](hands-feet.md). `(16)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `C2` name a panel of the picture above it.
 
 Take lengths and widths from the rows of the sheet. This page tells you what the outline does between two rows, and what cloth hides.
@@ -63,7 +65,7 @@ With `loft(front, side)` you type all of this at once. Put the sections where th
 
 - [`proportions.py`](../proportions.md#body) lays an average trunk and legs under the clothes of your sheet. Use it for hips and waist that no view shows, and pin what the sheet does show.
 - Build shape and proportion of the body even when it is fully dressed. Leave out muscles and details (22).
-- On the finished light mesh, skin that no camera can reach is deleted. Before you delete, look for gaps: a loose jacket, a skirt from below, a wide sleeve (65, 71). One studio keeps the elbow and makes it invisible, because the character also appears without the jacket (71).
+- Only on a separate authorized LOW copy may you remove permanently hidden skin. Before you delete, look for gaps: a loose jacket, a skirt from below, a wide sleeve (65, 71). One studio keeps the elbow and makes it invisible, because the character also appears without the jacket (71).
 - Under a glove, a boot or a tight suit nothing is left in the released model (58, 61, 71). Do this last, on the delivery copy. HIGH keeps its body.
 
 ## Look at these before you go on

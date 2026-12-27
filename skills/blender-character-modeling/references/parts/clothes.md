@@ -1,5 +1,7 @@
 # Clothes, shoes and accessories
 
+For HIGH keep complete editable quad surfaces and preserve the hidden base. Triangle examples describe LOW exceptions only. Document exact faces and check deformation. Reserve full triangulation for a separate GAME copy. Follow [mesh policy](../workflow.md#mesh-policy) and the user's construction requirements.
+
 For step 10, for the folds of step 12, and for these parts on a light mesh in steps 15 and 16. The functions are in [Clothes and shoes](../build-parts.md#clothes-and-shoes). `(28)` names the video a rule comes from, listed under [Sources](../pictures.md#sources). A letter and a number such as `B2` name a panel of the picture above it.
 
 ## Layers
@@ -66,7 +68,7 @@ A frill that shows its other side (A) has its rows close together along the roll
 
 - **Build only the sheet, draw the threads.** A veil is a coarse grid with a texture that is clear between the threads (A). Building every thread costs days and cannot be rigged (83).
 - **The mesh reaches a little past the drawn edge** (C). Slits, notches and frayed ends lie in the texture, each strip is about two quads wide. A frayed stripe can be a strip of its own on top (82).
-- **Lace that lies on skin shares its mesh.** Every corner of the drawn border has a vertex, and the edges from there run together in one or two points (B). So the border stays sharp when the arm moves (83).
+- **Lace.** Keep the visible border and skin separately inspectable on HIGH. Match every corner and test the moving arm. On LOW a shared surface may work if the brief allows it and the outline stays sharp (83).
 - **A piece of lace on the body** gets its own sheet cut close round the pattern, with its rows in line with the rows under it, so that both bend alike (55).
 - In HIGH, veils and lace are a `cloth` or `plate` with its outline, the pattern goes to the texture.
 

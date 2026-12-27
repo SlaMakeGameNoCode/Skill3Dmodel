@@ -13,6 +13,9 @@ from marks import coded
 from measure_sheet import grid_lines
 from sheet_view import open_study, save_picture
 from steps import Steps, seal
+from workflow import Flow, reasons
+from contour_check import render_group, validate, unclaimed
+from contract import GROUPS, hash_file, digest
 from study_sheet import paint, step_for
 
 ON_LINE = 0.7
@@ -57,6 +60,11 @@ def enlarge(view, curves, box, step, path, save=save_picture):
 
 def main():
     args = parse_args()
+    steps=Steps(args.study)
+    steps.new_run(args.out)
+    if waiting:=reasons(steps,"4.1"):
+        raise ValueError(waiting[0])
+    flow=Flow(steps)
     views, study = open_study(args.study)
     names = {view.name: view for view in views}
     rough = read_rough(args.curves, names)
@@ -64,7 +72,25 @@ def main():
         if name not in names:
             raise ValueError(f"--close: no view is named {name!r}. Views: {sorted(names)}")
     result = {view.name: {"view": view.side, "unit": view.unit, "curves": draw_over(view, rough.get(view.name, {}))} for view in views}
+    errors=[]
+    for view in views:
+        info=result[view.name]
+        audit=info["audit"]={}
+        try:
+            info["coverage"]=validate(view,info["curves"],flow.plan,audit)
+        except ValueError as exc:
+            errors.append(str(exc))
+        info.update(ground_y=view.sheet["ground_y"],axis_x=view.sheet["axis_x"],origin="original")
     args.out.mkdir(parents=True)
+    if errors:
+        steps.note(curves={},errors=errors,reference=flow.reference_key())
+        for view in views:
+            audit=result[view.name]["audit"]
+            if audit:
+                save_picture(unclaimed(view,audit),args.out/f"unclaimed-{view.name}.png")
+        with (args.out/"unclaimed.json").open("x",encoding="utf-8") as fp:
+            json.dump({name:item["audit"] for name,item in result.items()},fp,indent=1,allow_nan=False)
+        raise ValueError(" | ".join(errors)+f". See {args.out}/unclaimed.json")
     seals = {}
 
     def save(picture, path):
@@ -73,7 +99,14 @@ def main():
     for view in views:
         curves = result[view.name]["curves"]
         zoom = int(np.clip(round(1500 / max(view.mask.shape)), 1, 8))
-        save(paint(view, curves, zoom, detected=False), args.out / f"{view.name}.png")
+        for index,group in enumerate(GROUPS,1):
+            if any(c["group"]==group for c in curves.values()):
+                save(render_group(view,curves,zoom,group),args.out/f"5-{index}-{group}-{view.name}.png")
+        save(render_group(view,curves,zoom),args.out/f"combined-{view.name}.png")
+        report=result[view.name]["audit"]
+        print(f"{view.name} source coverage {report['totals']}")
+        if report["totals"]["missed"]:
+            save(unclaimed(view,report),args.out/f"gaps-{view.name}.png")
         print(f"{view.name}: " + (", ".join(f"{number} {name}" for number, name in enumerate(curves, 1)) or "no curves"))
         for name, curve in curves.items():
             if curve["on_a_line"] < ON_LINE and curve["snap"] != "none":
@@ -87,9 +120,11 @@ def main():
             "views": result,
         }, fp, indent=1, ensure_ascii=False, allow_nan=False)
         fp.write("\n")
-    steps = Steps(args.study)
-    steps.note(curves={view.name: list(result[view.name]["curves"]) for view in views}, run=str(args.out.resolve()), seals=seals)
-    steps.open_run(args.out)
+    identity=[n for own in result.values() for n,c in own["curves"].items() if c["group"]=="face" or (flow.plan["profile"]=="nonhuman" and c["group"]=="head")]
+    steps.record_run(args.out,seals,[args.out/"curves.json",args.curves],curves={v.name:list(result[v.name]["curves"]) for v in views},
+                     trace_hash=hash_file(args.out/"curves.json"),reference=flow.reference_key(),identity=identity,
+                     view_keys={v:digest(data) for v,data in result.items()})
+    print("EMBED the combined-*.png images in chat before building. Then fill Reviews and Identity / curves")
     print(f"Open every picture in {args.out} and compare each curve with the line under it")
     print(steps.closing())
 
